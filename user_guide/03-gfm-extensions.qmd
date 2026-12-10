@@ -179,19 +179,43 @@ Other output formats render math as follows:
 With `math` enabled, the CommonMark renderer also escapes literal dollar signs as `\$`,
 so its output parses back to the same document.
 
-In the AST, a math node has the type string `"math"` and holds its TeX in a single text
-child. The `Node.math_display` property tells display math from inline math.
+In the AST, a math node has the type `NodeType.MATH` (and the type string `"math"`), and
+its `Node.tex` property holds its TeX. The `Node.math_display` property tells display
+math from inline math.
 
 ```{python}
-from multimark import parse
+from multimark import NodeType, parse
 
 root = parse(r"$x$ and $$\sum_i y_i$$", extensions=["math"])
 [
-    (node.math_display, node.first_child.literal)
+    (node.math_display, node.tex)
     for event, node in root.walk()
-    if event == "enter" and node.type_string == "math"
+    if event == "enter" and node.type == NodeType.MATH
 ]
 ```
+
+### Rendering Math Yourself
+
+To typeset math when the HTML is made, rather than leaving it to MathJax or KaTeX on the
+page, pass a function as `math_renderer=`. It's called with the TeX of each math span and
+whether it's display math, and the HTML it returns takes the place of the span. Here,
+[latex2mathml](https://pypi.org/project/latex2mathml/) turns the TeX into MathML, which
+browsers show without any script or stylesheet:
+
+```python
+from latex2mathml.converter import convert
+
+def to_mathml(tex, display):
+    return convert(tex, display="block" if display else "inline")
+
+markdown_to_html(r"Euler: $e^{i\pi} + 1 = 0$", extensions=["math"], math_renderer=to_mathml)
+```
+
+The function gets the TeX as it was written, so it should escape anything it puts in the
+HTML as text. Its HTML is written as it is, even without `unsafe=True`. Math in an image's
+description is the exception: the description becomes the image's `alt` text, which
+can't hold HTML, so its math is written as TeX. `Parser.render_html()` and
+`Node.render_html()` take `math_renderer=` too.
 
 ## Combining Extensions
 
