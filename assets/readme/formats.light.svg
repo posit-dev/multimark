@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" role="img" aria-label="One Markdown source, rendered by multimark&#x27;s six functions: markdown_to_html, markdown_to_latex, markdown_to_man, markdown_to_commonmark, markdown_to_xml, and markdown_to_plaintext.">
+<title>One Markdown source, rendered by multimark&#x27;s six functions: markdown_to_html, markdown_to_latex, markdown_to_man, markdown_to_commonmark, markdown_to_xml, and markdown_to_plaintext.</title>
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
+.draw { stroke-dasharray: 1 2; animation: draw var(--d, 0.6s) cubic-bezier(0.65, 0, 0.35, 1) var(--t, 0s) both; }
+@keyframes draw { from { stroke-dashoffset: 1.01; } to { stroke-dashoffset: 0; } }
+.rise { animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--t, 0s) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.fade { animation: fade 0.8s ease-out var(--t, 0s) both; }
+@keyframes fade { from { opacity: 0; } }
+.pop { transform-box: fill-box; transform-origin: center; animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) var(--t, 0s) both; }
+@keyframes pop { from { transform: scale(0); } }
+
+.shot { stroke-dasharray: 0.45 3; stroke-dashoffset: 0.45; opacity: 0; animation: shot 1.2s linear 1.2s infinite; }
+@keyframes shot { 0% { stroke-dashoffset: 0.46; opacity: 1; } 60% { stroke-dashoffset: -1.01; opacity: 1; } 60.01%, 100% { stroke-dashoffset: -1.01; opacity: 0; } }
+.ray { stroke-dasharray: 0.3 3; stroke-dashoffset: 0.3; opacity: 0; animation: ray 7.199999999999999s linear var(--t) infinite; }
+@keyframes ray { 0% { stroke-dashoffset: 0.31; opacity: 1; } 12% { stroke-dashoffset: -1.01; opacity: 1; } 12.01%, 100% { stroke-dashoffset: -1.01; opacity: 0; } }
+.glow { opacity: 0; animation: glow 7.199999999999999s ease-out var(--t) infinite; }
+@keyframes glow { 0% { opacity: 0; } 2% { opacity: 1; } 24%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><linearGradient id="spectrum" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="1" y2="0"><stop offset="0.00" stop-color="#e11d48"/><stop offset="0.20" stop-color="#ea580c"/><stop offset="0.40" stop-color="#ca8a04"/><stop offset="0.60" stop-color="#059669"/><stop offset="0.80" stop-color="#0284c7"/><stop offset="1.00" stop-color="#7c3aed"/></linearGradient><linearGradient id="glass" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="0" y2="1"><stop offset="0.00" stop-color="#e11d48"/><stop offset="0.20" stop-color="#ea580c"/><stop offset="0.40" stop-color="#ca8a04"/><stop offset="0.60" stop-color="#059669"/><stop offset="0.80" stop-color="#0284c7"/><stop offset="1.00" stop-color="#7c3aed"/></linearGradient></defs>
+<rect x="0.5" y="0.5" width="959" height="439" rx="14" fill="#ffffff" stroke="#e2e5ea"/>
+<text class="fade" x="32" y="44" font-size="17" font-weight="650" fill="#0f172a">One source, six destinations</text>
+<text class="mono fade" x="928" y="44" font-size="12" fill="#64748b" text-anchor="end">markdown_to_<tspan fill="#7c3aed">{html,latex,man,commonmark,xml,plaintext}</tspan>(text)</text>
+<g class="rise" style="--t:0.1s">
+<rect x="32" y="142" width="284" height="196" rx="10" fill="#f6f7f9" stroke="#e2e5ea"/>
+<circle cx="50" cy="158" r="4.5" fill="#e11d48"/>
+<circle cx="64" cy="158" r="4.5" fill="#ca8a04"/>
+<circle cx="78" cy="158" r="4.5" fill="#059669"/>
+<text class="mono" x="100" y="162" font-size="12" fill="#64748b">input.md</text>
+<line x1="32" y1="174" x2="316" y2="174" stroke="#e2e5ea"/>
+</g>
+<g class="rise" style="--t:0.30s"><text class="mono" x="48" y="202" font-size="12.5" fill="#0f172a"><tspan fill="#7c3aed" font-weight="700">#</tspan> Hello, <tspan fill="#e11d48">_</tspan>multimark<tspan fill="#e11d48">_</tspan></text></g>
+<g class="rise" style="--t:0.42s"><text class="mono" x="48" y="246" font-size="12.5" fill="#0f172a">Write <tspan fill="#e11d48">__</tspan>once<tspan fill="#e11d48">__</tspan>, render six ways.</text></g>
+<g class="rise" style="--t:0.54s"><text class="mono" x="48" y="290" font-size="12.5" fill="#0f172a"><tspan fill="#e11d48">-</tspan> <tspan fill="#e11d48">[x]</tspan> Tables and task lists</text></g>
+<g class="rise" style="--t:0.60s"><text class="mono" x="48" y="312" font-size="12.5" fill="#0f172a"><tspan fill="#e11d48">-</tspan> <tspan fill="#e11d48">[ ]</tspan> Math: <tspan fill="#e11d48">$</tspan>e^{i\pi} + 1 = 0<tspan fill="#e11d48">$</tspan></text></g>
+<path class="draw" pathLength="1" d="M316,240 H365.5" stroke="#0f172a" stroke-opacity="0.5" stroke-width="2" style="--t:0.7s;--d:0.35s"/>
+<path class="shot" pathLength="1" d="M316,240 H365.5" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
+<g class="pop" style="--t:0.85s"><path d="M388,196 L430,278 H346 Z" fill="url(#glass)" fill-opacity="0.14"/><path d="M388,196 L430,278 H346 Z" fill="none" stroke="#0f172a" stroke-opacity="0.75" stroke-width="1.6" stroke-linejoin="round"/><path d="M365.5,240 L413.6,246" stroke="url(#spectrum)" stroke-width="2.2"/></g>
+<path class="draw" pathLength="1" d="M413.6,246 C447.6,246 454,95.0 488,95.0" fill="none" stroke="#e11d48" stroke-opacity="0.45" stroke-width="1.6" style="--t:1.00s;--d:0.5s"/>
+<path class="ray" pathLength="1" d="M413.6,246 C447.6,246 454,95.0 488,95.0" fill="none" stroke="#e11d48" stroke-width="2.8" stroke-linecap="round" style="--t:1.70s"/>
+<g class="rise" style="--t:0.50s">
+<rect x="488" y="70" width="440" height="50" rx="9" fill="#f6f7f9" stroke="#e2e5ea"/>
+<rect class="glow" x="488" y="70" width="440" height="50" rx="9" fill="#e11d48" fill-opacity="0.08" stroke="#e11d48" stroke-width="1.6" style="--t:2.32s"/>
+<rect x="500" y="85" width="3" height="20" rx="1.5" fill="#e11d48"/>
+<text x="512" y="92" font-size="12.5" font-weight="650" fill="#e11d48">HTML</text>
+<text class="mono" x="512" y="108" font-size="11" fill="#64748b">.html</text>
+<text class="mono" x="606" y="91" font-size="11.5" fill="#0f172a"><tspan fill="#0284c7">&lt;h1</tspan><tspan fill="#0284c7">&gt;</tspan>Hello, <tspan fill="#0284c7">&lt;em</tspan><tspan fill="#0284c7">&gt;</tspan>multimark<tspan fill="#0284c7">&lt;/em</tspan><tspan fill="#0284c7">&gt;</tspan><tspan fill="#0284c7">&lt;/h1</tspan><tspan fill="#0284c7">&gt;</tspan></text>
+<text class="mono" x="606" y="107" font-size="11.5" fill="#0f172a"><tspan fill="#0284c7">&lt;p</tspan><tspan fill="#0284c7">&gt;</tspan>Write <tspan fill="#0284c7">&lt;strong</tspan><tspan fill="#0284c7">&gt;</tspan>once<tspan fill="#0284c7">&lt;/strong</tspan><tspan fill="#0284c7">&gt;</tspan>, render six <tspan fill="#94a3b8">…</tspan></text>
+</g>
+<path class="draw" pathLength="1" d="M413.6,246 C447.6,246 454,153.0 488,153.0" fill="none" stroke="#ea580c" stroke-opacity="0.45" stroke-width="1.6" style="--t:1.08s;--d:0.5s"/>
+<path class="ray" pathLength="1" d="M413.6,246 C447.6,246 454,153.0 488,153.0" fill="none" stroke="#ea580c" stroke-width="2.8" stroke-linecap="round" style="--t:2.90s"/>
+<g class="rise" style="--t:0.57s">
+<rect x="488" y="128" width="440" height="50" rx="9" fill="#f6f7f9" stroke="#e2e5ea"/>
+<rect class="glow" x="488" y="128" width="440" height="50" rx="9" fill="#ea580c" fill-opacity="0.08" stroke="#ea580c" stroke-width="1.6" style="--t:3.52s"/>
+<rect x="500" y="143" width="3" height="20" rx="1.5" fill="#ea580c"/>
+<text x="512" y="150" font-size="12.5" font-weight="650" fill="#ea580c">LaTeX</text>
+<text class="mono" x="512" y="166" font-size="11" fill="#64748b">.tex</text>
+<text class="mono" x="606" y="149" font-size="11.5" fill="#0f172a"><tspan fill="#ea580c">\section</tspan><tspan fill="#7c3aed">{</tspan>Hello, <tspan fill="#ea580c">\emph</tspan><tspan fill="#7c3aed">{</tspan>multimark<tspan fill="#7c3aed">}</tspan><tspan fill="#7c3aed">}</tspan></text>
+<text class="mono" x="606" y="165" font-size="11.5" fill="#0f172a">Write <tspan fill="#ea580c">\textbf</tspan><tspan fill="#7c3aed">{</tspan>once<tspan fill="#7c3aed">}</tspan>, render six ways.</text>
+</g>
+<path class="draw" pathLength="1" d="M413.6,246 C447.6,246 454,211.0 488,211.0" fill="none" stroke="#ca8a04" stroke-opacity="0.45" stroke-width="1.6" style="--t:1.16s;--d:0.5s"/>
+<path class="ray" pathLength="1" d="M413.6,246 C447.6,246 454,211.0 488,211.0" fill="none" stroke="#ca8a04" stroke-width="2.8" stroke-linecap="round" style="--t:4.10s"/>
+<g class="rise" style="--t:0.64s">
+<rect x="488" y="186" width="440" height="50" rx="9" fill="#f6f7f9" stroke="#e2e5ea"/>
+<rect class="glow" x="488" y="186" width="440" height="50" rx="9" fill="#ca8a04" fill-opacity="0.08" stroke="#ca8a04" stroke-width="1.6" style="--t:4.72s"/>
+<rect x="500" y="201" width="3" height="20" rx="1.5" fill="#ca8a04"/>
+<text x="512" y="208" font-size="12.5" font-weight="650" fill="#ca8a04">man</text>
+<text class="mono" x="512" y="224" font-size="11" fill="#64748b">.1</text>
+<text class="mono" x="606" y="207" font-size="11.5" fill="#0f172a"><tspan fill="#7c3aed" font-weight="700">.SH</tspan></text>
+<text class="mono" x="606" y="223" font-size="11.5" fill="#0f172a">Hello, <tspan fill="#a16207">\f[I]</tspan>multimark<tspan fill="#a16207">\f[]</tspan></text>
+</g>
+<path class="draw" pathLength="1" d="M413.6,246 C447.6,246 454,269.0 488,269.0" fill="none" stroke="#059669" stroke-opacity="0.45" stroke-width="1.6" style="--t:1.24s;--d:0.5s"/>
+<path class="ray" pathLength="1" d="M413.6,246 C447.6,246 454,269.0 488,269.0" fill="none" stroke="#059669" stroke-width="2.8" stroke-linecap="round" style="--t:5.30s"/>
+<g class="rise" style="--t:0.71s">
+<rect x="488" y="244" width="440" height="50" rx="9" fill="#f6f7f9" stroke="#e2e5ea"/>
+<rect class="glow" x="488" y="244" width="440" height="50" rx="9" fill="#059669" fill-opacity="0.08" stroke="#059669" stroke-width="1.6" style="--t:5.92s"/>
+<rect x="500" y="259" width="3" height="20" rx="1.5" fill="#059669"/>
+<text x="512" y="266" font-size="12.5" font-weight="650" fill="#059669">CommonMark</text>
+<text class="mono" x="512" y="282" font-size="11" fill="#64748b">.md</text>
+<text class="mono" x="606" y="265" font-size="11.5" fill="#0f172a"><tspan fill="#7c3aed" font-weight="700">#</tspan> Hello, <tspan fill="#e11d48">*</tspan>multimark<tspan fill="#e11d48">*</tspan></text>
+<text class="mono" x="606" y="281" font-size="11.5" fill="#0f172a">Write <tspan fill="#e11d48">**</tspan>once<tspan fill="#e11d48">**</tspan>, render six ways.</text>
+</g>
+<path class="draw" pathLength="1" d="M413.6,246 C447.6,246 454,327.0 488,327.0" fill="none" stroke="#0284c7" stroke-opacity="0.45" stroke-width="1.6" style="--t:1.32s;--d:0.5s"/>
+<path class="ray" pathLength="1" d="M413.6,246 C447.6,246 454,327.0 488,327.0" fill="none" stroke="#0284c7" stroke-width="2.8" stroke-linecap="round" style="--t:6.50s"/>
+<g class="rise" style="--t:0.78s">
+<rect x="488" y="302" width="440" height="50" rx="9" fill="#f6f7f9" stroke="#e2e5ea"/>
+<rect class="glow" x="488" y="302" width="440" height="50" rx="9" fill="#0284c7" fill-opacity="0.08" stroke="#0284c7" stroke-width="1.6" style="--t:7.12s"/>
+<rect x="500" y="317" width="3" height="20" rx="1.5" fill="#0284c7"/>
+<text x="512" y="324" font-size="12.5" font-weight="650" fill="#0284c7">XML</text>
+<text class="mono" x="512" y="340" font-size="11" fill="#64748b">.xml</text>
+<text class="mono" x="606" y="323" font-size="11.5" fill="#0f172a"><tspan fill="#0284c7">&lt;heading</tspan> <tspan fill="#7c3aed">level</tspan>=<tspan fill="#059669">&quot;1&quot;</tspan><tspan fill="#0284c7">&gt;</tspan></text>
+<text class="mono" x="606" y="339" font-size="11.5" fill="#0f172a">  <tspan fill="#0284c7">&lt;text</tspan> <tspan fill="#7c3aed">xml:space</tspan>=<tspan fill="#059669">&quot;preserve&quot;</tspan><tspan fill="#0284c7">&gt;</tspan>Hello, <tspan fill="#0284c7">&lt;/text</tspan><tspan fill="#0284c7">&gt;</tspan></text>
+</g>
+<path class="draw" pathLength="1" d="M413.6,246 C447.6,246 454,385.0 488,385.0" fill="none" stroke="#7c3aed" stroke-opacity="0.45" stroke-width="1.6" style="--t:1.40s;--d:0.5s"/>
+<path class="ray" pathLength="1" d="M413.6,246 C447.6,246 454,385.0 488,385.0" fill="none" stroke="#7c3aed" stroke-width="2.8" stroke-linecap="round" style="--t:7.70s"/>
+<g class="rise" style="--t:0.85s">
+<rect x="488" y="360" width="440" height="50" rx="9" fill="#f6f7f9" stroke="#e2e5ea"/>
+<rect class="glow" x="488" y="360" width="440" height="50" rx="9" fill="#7c3aed" fill-opacity="0.08" stroke="#7c3aed" stroke-width="1.6" style="--t:8.32s"/>
+<rect x="500" y="375" width="3" height="20" rx="1.5" fill="#7c3aed"/>
+<text x="512" y="382" font-size="12.5" font-weight="650" fill="#7c3aed">Plain text</text>
+<text class="mono" x="512" y="398" font-size="11" fill="#64748b">.txt</text>
+<text class="mono" x="606" y="381" font-size="11.5" fill="#0f172a">Hello, multimark</text>
+<text class="mono" x="606" y="397" font-size="11.5" fill="#0f172a">Write once, render six ways.</text>
+</g>
+</svg>

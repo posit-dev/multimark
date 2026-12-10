@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="424" viewBox="0 0 960 424" role="img" aria-label="parse() turns Markdown into a tree of nodes, and walk() visits each one, entering it and (for container nodes) exiting it after its children.">
+<title>parse() turns Markdown into a tree of nodes, and walk() visits each one, entering it and (for container nodes) exiting it after its children.</title>
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
+.draw { stroke-dasharray: 1 2; animation: draw var(--d, 0.6s) cubic-bezier(0.65, 0, 0.35, 1) var(--t, 0s) both; }
+@keyframes draw { from { stroke-dashoffset: 1.01; } to { stroke-dashoffset: 0; } }
+.rise { animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--t, 0s) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.fade { animation: fade 0.8s ease-out var(--t, 0s) both; }
+@keyframes fade { from { opacity: 0; } }
+.pop { transform-box: fill-box; transform-origin: center; animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) var(--t, 0s) both; }
+@keyframes pop { from { transform: scale(0); } }
+.walk { animation: var(--k) 13.2s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+.lit, .walker, .caret { opacity: 0; }
+@keyframes walker { 0.00% { opacity: 0; transform: translate(52px, 73px); } 4.55% { opacity: 0; } 6.06% { opacity: 1; transform: translate(52px, 73px); } 8.48% { transform: translate(52px, 73px); } 10.76% { transform: translate(82px, 101px); } 13.18% { transform: translate(82px, 101px); } 15.45% { transform: translate(112px, 129px); } 17.88% { transform: translate(112px, 129px); } 20.15% { transform: translate(112px, 157px); } 22.58% { transform: translate(112px, 157px); } 24.85% { transform: translate(142px, 185px); } 27.27% { transform: translate(142px, 185px); } 29.55% { transform: translate(112px, 157px); } 31.97% { transform: translate(112px, 157px); } 34.24% { transform: translate(82px, 101px); } 36.67% { transform: translate(82px, 101px); } 38.94% { transform: translate(82px, 213px); } 41.36% { transform: translate(82px, 213px); } 43.64% { transform: translate(112px, 241px); } 46.06% { transform: translate(112px, 241px); } 48.33% { transform: translate(112px, 269px); } 50.76% { transform: translate(112px, 269px); } 53.03% { transform: translate(142px, 297px); } 55.45% { transform: translate(142px, 297px); } 57.73% { transform: translate(112px, 269px); } 60.15% { transform: translate(112px, 269px); } 62.42% { transform: translate(112px, 325px); } 64.85% { transform: translate(112px, 325px); } 67.12% { transform: translate(112px, 353px); } 69.55% { transform: translate(112px, 353px); } 71.82% { transform: translate(112px, 381px); } 74.24% { transform: translate(112px, 381px); } 76.52% { transform: translate(82px, 213px); } 78.94% { transform: translate(82px, 213px); } 81.21% { transform: translate(52px, 73px); } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; transform: translate(52px, 73px); } }
+@keyframes caret { 0.00% { opacity: 0; transform: translateY(0.0px); } 4.55% { opacity: 0; } 6.06% { opacity: 1; transform: translateY(0.0px); } 8.48% { transform: translateY(0.0px); } 10.76% { transform: translateY(17.6px); } 13.18% { transform: translateY(17.6px); } 15.45% { transform: translateY(35.2px); } 17.88% { transform: translateY(35.2px); } 20.15% { transform: translateY(52.8px); } 22.58% { transform: translateY(52.8px); } 24.85% { transform: translateY(70.4px); } 27.27% { transform: translateY(70.4px); } 29.55% { transform: translateY(88.0px); } 31.97% { transform: translateY(88.0px); } 34.24% { transform: translateY(105.6px); } 36.67% { transform: translateY(105.6px); } 38.94% { transform: translateY(123.2px); } 41.36% { transform: translateY(123.2px); } 43.64% { transform: translateY(140.8px); } 46.06% { transform: translateY(140.8px); } 48.33% { transform: translateY(158.4px); } 50.76% { transform: translateY(158.4px); } 53.03% { transform: translateY(176.0px); } 55.45% { transform: translateY(176.0px); } 57.73% { transform: translateY(193.6px); } 60.15% { transform: translateY(193.6px); } 62.42% { transform: translateY(211.2px); } 64.85% { transform: translateY(211.2px); } 67.12% { transform: translateY(228.8px); } 69.55% { transform: translateY(228.8px); } 71.82% { transform: translateY(246.4px); } 74.24% { transform: translateY(246.4px); } 76.52% { transform: translateY(264.0px); } 78.94% { transform: translateY(264.0px); } 81.21% { transform: translateY(281.6px); } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; transform: translateY(281.6px); } }
+@keyframes lit0 { 0.00% { opacity: 0; } 4.92% { opacity: 0; } 6.06% { opacity: 1; } 93.33% { opacity: 1; } 95.61% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit1 { 0.00% { opacity: 0; } 9.62% { opacity: 0; } 10.76% { opacity: 1; } 36.67% { opacity: 1; } 38.94% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit2 { 0.00% { opacity: 0; } 14.32% { opacity: 0; } 15.45% { opacity: 1; } 17.88% { opacity: 1; } 20.15% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit3 { 0.00% { opacity: 0; } 19.02% { opacity: 0; } 20.15% { opacity: 1; } 31.97% { opacity: 1; } 34.24% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit4 { 0.00% { opacity: 0; } 23.71% { opacity: 0; } 24.85% { opacity: 1; } 27.27% { opacity: 1; } 29.55% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit5 { 0.00% { opacity: 0; } 37.80% { opacity: 0; } 38.94% { opacity: 1; } 78.94% { opacity: 1; } 81.21% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit6 { 0.00% { opacity: 0; } 42.50% { opacity: 0; } 43.64% { opacity: 1; } 46.06% { opacity: 1; } 48.33% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit7 { 0.00% { opacity: 0; } 47.20% { opacity: 0; } 48.33% { opacity: 1; } 60.15% { opacity: 1; } 62.42% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit8 { 0.00% { opacity: 0; } 51.89% { opacity: 0; } 53.03% { opacity: 1; } 55.45% { opacity: 1; } 57.73% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit9 { 0.00% { opacity: 0; } 61.29% { opacity: 0; } 62.42% { opacity: 1; } 64.85% { opacity: 1; } 67.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit10 { 0.00% { opacity: 0; } 65.98% { opacity: 0; } 67.12% { opacity: 1; } 69.55% { opacity: 1; } 71.82% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes lit11 { 0.00% { opacity: 0; } 70.68% { opacity: 0; } 71.82% { opacity: 1; } 74.24% { opacity: 1; } 76.52% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say0 { 0.00% { opacity: 0; } 5.30% { opacity: 0; } 6.82% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say1 { 0.00% { opacity: 0; } 10.00% { opacity: 0; } 11.52% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say2 { 0.00% { opacity: 0; } 14.70% { opacity: 0; } 16.21% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say3 { 0.00% { opacity: 0; } 19.39% { opacity: 0; } 20.91% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say4 { 0.00% { opacity: 0; } 24.09% { opacity: 0; } 25.61% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say5 { 0.00% { opacity: 0; } 28.79% { opacity: 0; } 30.30% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say6 { 0.00% { opacity: 0; } 33.48% { opacity: 0; } 35.00% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say7 { 0.00% { opacity: 0; } 38.18% { opacity: 0; } 39.70% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say8 { 0.00% { opacity: 0; } 42.88% { opacity: 0; } 44.39% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say9 { 0.00% { opacity: 0; } 47.58% { opacity: 0; } 49.09% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say10 { 0.00% { opacity: 0; } 52.27% { opacity: 0; } 53.79% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say11 { 0.00% { opacity: 0; } 56.97% { opacity: 0; } 58.48% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say12 { 0.00% { opacity: 0; } 61.67% { opacity: 0; } 63.18% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say13 { 0.00% { opacity: 0; } 66.36% { opacity: 0; } 67.88% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say14 { 0.00% { opacity: 0; } 71.06% { opacity: 0; } 72.58% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say15 { 0.00% { opacity: 0; } 75.76% { opacity: 0; } 77.27% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes say16 { 0.00% { opacity: 0; } 80.45% { opacity: 0; } 81.97% { opacity: 1; } 93.33% { opacity: 1; } 97.12% { opacity: 0; } 100.00% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs></defs>
+<rect x="0.5" y="0.5" width="959" height="423" rx="14" fill="#0d1117" stroke="#30363d"/>
+<g class="fade"><text class="mono" x="32" y="36" font-size="12.5" fill="#e6edf3">doc = <tspan fill="#ff9147">parse</tspan>(<tspan fill="#3ddc97">&quot;# Hello, *world*\n\nA [link](https://x.org) and `code`.&quot;</tspan>)</text></g>
+<path class="draw" pathLength="1" d="M52,84 V95 Q52,101 58,101 H70" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.25s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M82,112 V123 Q82,129 88,129 H100" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.30s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M82,112 V151 Q82,157 88,157 H100" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.35s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M112,168 V179 Q112,185 118,185 H130" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.40s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M52,84 V207 Q52,213 58,213 H70" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.45s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M82,224 V235 Q82,241 88,241 H100" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.50s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M82,224 V263 Q82,269 88,269 H100" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.55s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M112,280 V291 Q112,297 118,297 H130" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.60s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M82,224 V319 Q82,325 88,325 H100" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.65s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M82,224 V347 Q82,353 88,353 H100" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.70s;--d:0.4s"/>
+<path class="draw" pathLength="1" d="M82,224 V375 Q82,381 88,381 H100" fill="none" stroke="#6e7681" stroke-opacity="0.7" stroke-width="1.4" style="--t:0.75s;--d:0.4s"/>
+<text class="mono fade" x="452" y="54" font-size="10.5" fill="#6e7681" text-anchor="end">line:col</text>
+<g class="rise" style="--t:0.15s">
+<rect x="40" y="62" width="97.2" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="40" y="62" width="97.2" height="22" rx="11" fill="#e6edf3" fill-opacity="0.12" stroke="#e6edf3" stroke-width="1.5" style="--k:lit0"/>
+<circle cx="52" cy="73" r="3.5" fill="#e6edf3"/>
+<text class="mono" x="62" y="77.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">document</tspan></text>
+<line x1="145.2" y1="73" x2="388.8" y2="73" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="77" font-size="11.5" fill="#6e7681" text-anchor="end">1:1–3:35</text>
+<text class="mono walk lit" x="452" y="77" font-size="11.5" fill="#e6edf3" text-anchor="end" style="--k:lit0">1:1–3:35</text>
+</g>
+<g class="rise" style="--t:0.20s">
+<rect x="70" y="90" width="147" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="70" y="90" width="147" height="22" rx="11" fill="#ff5c7a" fill-opacity="0.12" stroke="#ff5c7a" stroke-width="1.5" style="--k:lit1"/>
+<circle cx="82" cy="101" r="3.5" fill="#ff5c7a"/>
+<text class="mono" x="92" y="105.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">heading</tspan> <tspan fill="#8b949e" font-size="11.5">level 1</tspan></text>
+<line x1="225" y1="101" x2="388.8" y2="101" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="105" font-size="11.5" fill="#6e7681" text-anchor="end">1:1–1:16</text>
+<text class="mono walk lit" x="452" y="105" font-size="11.5" fill="#ff5c7a" text-anchor="end" style="--k:lit1">1:1–1:16</text>
+</g>
+<g class="rise" style="--t:0.25s">
+<rect x="100" y="118" width="137.5" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="100" y="118" width="137.5" height="22" rx="11" fill="#3ddc97" fill-opacity="0.12" stroke="#3ddc97" stroke-width="1.5" style="--k:lit2"/>
+<circle cx="112" cy="129" r="3.5" fill="#3ddc97"/>
+<text class="mono" x="122" y="133.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">text</tspan> <tspan fill="#8b949e" font-size="11.5">&quot;Hello, &quot;</tspan></text>
+<line x1="245.5" y1="129" x2="395.7" y2="129" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="133" font-size="11.5" fill="#6e7681" text-anchor="end">1:3–1:9</text>
+<text class="mono walk lit" x="452" y="133" font-size="11.5" fill="#3ddc97" text-anchor="end" style="--k:lit2">1:3–1:9</text>
+</g>
+<g class="rise" style="--t:0.30s">
+<rect x="100" y="146" width="65.6" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="100" y="146" width="65.6" height="22" rx="11" fill="#ffd23f" fill-opacity="0.12" stroke="#ffd23f" stroke-width="1.5" style="--k:lit3"/>
+<circle cx="112" cy="157" r="3.5" fill="#ffd23f"/>
+<text class="mono" x="122" y="161.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">emph</tspan></text>
+<line x1="173.6" y1="157" x2="381.9" y2="157" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="161" font-size="11.5" fill="#6e7681" text-anchor="end">1:10–1:16</text>
+<text class="mono walk lit" x="452" y="161" font-size="11.5" fill="#ffd23f" text-anchor="end" style="--k:lit3">1:10–1:16</text>
+</g>
+<g class="rise" style="--t:0.35s">
+<rect x="130" y="174" width="123.3" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="130" y="174" width="123.3" height="22" rx="11" fill="#3ddc97" fill-opacity="0.12" stroke="#3ddc97" stroke-width="1.5" style="--k:lit4"/>
+<circle cx="142" cy="185" r="3.5" fill="#3ddc97"/>
+<text class="mono" x="152" y="189.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">text</tspan> <tspan fill="#8b949e" font-size="11.5">&quot;world&quot;</tspan></text>
+<line x1="261.3" y1="185" x2="381.9" y2="185" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="189" font-size="11.5" fill="#6e7681" text-anchor="end">1:11–1:15</text>
+<text class="mono walk lit" x="452" y="189" font-size="11.5" fill="#3ddc97" text-anchor="end" style="--k:lit4">1:11–1:15</text>
+</g>
+<g class="rise" style="--t:0.40s">
+<rect x="70" y="202" width="105.1" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="70" y="202" width="105.1" height="22" rx="11" fill="#ff9147" fill-opacity="0.12" stroke="#ff9147" stroke-width="1.5" style="--k:lit5"/>
+<circle cx="82" cy="213" r="3.5" fill="#ff9147"/>
+<text class="mono" x="92" y="217.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">paragraph</tspan></text>
+<line x1="183.1" y1="213" x2="388.8" y2="213" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="217" font-size="11.5" fill="#6e7681" text-anchor="end">3:1–3:35</text>
+<text class="mono walk lit" x="452" y="217" font-size="11.5" fill="#ff9147" text-anchor="end" style="--k:lit5">3:1–3:35</text>
+</g>
+<g class="rise" style="--t:0.45s">
+<rect x="100" y="230" width="102" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="100" y="230" width="102" height="22" rx="11" fill="#3ddc97" fill-opacity="0.12" stroke="#3ddc97" stroke-width="1.5" style="--k:lit6"/>
+<circle cx="112" cy="241" r="3.5" fill="#3ddc97"/>
+<text class="mono" x="122" y="245.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">text</tspan> <tspan fill="#8b949e" font-size="11.5">&quot;A &quot;</tspan></text>
+<line x1="210" y1="241" x2="395.7" y2="241" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="245" font-size="11.5" fill="#6e7681" text-anchor="end">3:1–3:2</text>
+<text class="mono walk lit" x="452" y="245" font-size="11.5" fill="#3ddc97" text-anchor="end" style="--k:lit6">3:1–3:2</text>
+</g>
+<g class="rise" style="--t:0.50s">
+<rect x="100" y="258" width="165.9" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="100" y="258" width="165.9" height="22" rx="11" fill="#38bdf8" fill-opacity="0.12" stroke="#38bdf8" stroke-width="1.5" style="--k:lit7"/>
+<circle cx="112" cy="269" r="3.5" fill="#38bdf8"/>
+<text class="mono" x="122" y="273.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">link</tspan> <tspan fill="#8b949e" font-size="11.5">https://x.org</tspan></text>
+<line x1="273.9" y1="269" x2="388.8" y2="269" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="273" font-size="11.5" fill="#6e7681" text-anchor="end">3:3–3:23</text>
+<text class="mono walk lit" x="452" y="273" font-size="11.5" fill="#38bdf8" text-anchor="end" style="--k:lit7">3:3–3:23</text>
+</g>
+<g class="rise" style="--t:0.55s">
+<rect x="130" y="286" width="116.2" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="130" y="286" width="116.2" height="22" rx="11" fill="#3ddc97" fill-opacity="0.12" stroke="#3ddc97" stroke-width="1.5" style="--k:lit8"/>
+<circle cx="142" cy="297" r="3.5" fill="#3ddc97"/>
+<text class="mono" x="152" y="301.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">text</tspan> <tspan fill="#8b949e" font-size="11.5">&quot;link&quot;</tspan></text>
+<line x1="254.2" y1="297" x2="395.7" y2="297" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="301" font-size="11.5" fill="#6e7681" text-anchor="end">3:4–3:7</text>
+<text class="mono walk lit" x="452" y="301" font-size="11.5" fill="#3ddc97" text-anchor="end" style="--k:lit8">3:4–3:7</text>
+</g>
+<g class="rise" style="--t:0.60s">
+<rect x="100" y="314" width="123.3" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="100" y="314" width="123.3" height="22" rx="11" fill="#3ddc97" fill-opacity="0.12" stroke="#3ddc97" stroke-width="1.5" style="--k:lit9"/>
+<circle cx="112" cy="325" r="3.5" fill="#3ddc97"/>
+<text class="mono" x="122" y="329.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">text</tspan> <tspan fill="#8b949e" font-size="11.5">&quot; and &quot;</tspan></text>
+<line x1="231.3" y1="325" x2="381.9" y2="325" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="329" font-size="11.5" fill="#6e7681" text-anchor="end">3:24–3:28</text>
+<text class="mono walk lit" x="452" y="329" font-size="11.5" fill="#3ddc97" text-anchor="end" style="--k:lit9">3:24–3:28</text>
+</g>
+<g class="rise" style="--t:0.65s">
+<rect x="100" y="342" width="116.2" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="100" y="342" width="116.2" height="22" rx="11" fill="#38bdf8" fill-opacity="0.12" stroke="#38bdf8" stroke-width="1.5" style="--k:lit10"/>
+<circle cx="112" cy="353" r="3.5" fill="#38bdf8"/>
+<text class="mono" x="122" y="357.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">code</tspan> <tspan fill="#8b949e" font-size="11.5">&quot;code&quot;</tspan></text>
+<line x1="224.2" y1="353" x2="381.9" y2="353" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="357" font-size="11.5" fill="#6e7681" text-anchor="end">3:30–3:33</text>
+<text class="mono walk lit" x="452" y="357" font-size="11.5" fill="#38bdf8" text-anchor="end" style="--k:lit10">3:30–3:33</text>
+</g>
+<g class="rise" style="--t:0.70s">
+<rect x="100" y="370" width="94.9" height="22" rx="11" fill="#161b22" stroke="#30363d"/>
+<rect class="walk lit" x="100" y="370" width="94.9" height="22" rx="11" fill="#3ddc97" fill-opacity="0.12" stroke="#3ddc97" stroke-width="1.5" style="--k:lit11"/>
+<circle cx="112" cy="381" r="3.5" fill="#3ddc97"/>
+<text class="mono" x="122" y="385.5" font-size="13" fill="#e6edf3"><tspan font-weight="650">text</tspan> <tspan fill="#8b949e" font-size="11.5">&quot;.&quot;</tspan></text>
+<line x1="202.9" y1="381" x2="381.9" y2="381" stroke="#6e7681" stroke-opacity="0.6" stroke-dasharray="0 5" stroke-linecap="round"/>
+<text class="mono" x="452" y="385" font-size="11.5" fill="#6e7681" text-anchor="end">3:35–3:35</text>
+<text class="mono walk lit" x="452" y="385" font-size="11.5" fill="#3ddc97" text-anchor="end" style="--k:lit11">3:35–3:35</text>
+</g>
+<g class="walk walker" style="--k:walker"><circle r="7" fill="none" stroke="#a78bfa" stroke-width="2"/><circle r="11" fill="#a78bfa" fill-opacity="0.18"/></g>
+<g class="rise" style="--t:0.3s">
+<rect x="500" y="58" width="428" height="348" rx="10" fill="#161b22" stroke="#30363d"/>
+<circle cx="518" cy="74" r="4.5" fill="#ff5c7a"/>
+<circle cx="532" cy="74" r="4.5" fill="#ffd23f"/>
+<circle cx="546" cy="74" r="4.5" fill="#3ddc97"/>
+<text class="mono" x="568" y="78" font-size="12" fill="#8b949e">for event, node in doc.<tspan fill="#ff9147">walk</tspan>(): ...</text>
+<line x1="500" y1="90" x2="928" y2="90" stroke="#30363d"/>
+</g>
+<rect class="walk caret" x="510" y="95.0" width="408" height="18" rx="5" fill="#a78bfa" fill-opacity="0.14" style="--k:caret"/>
+<text class="mono walk" x="520" y="108" font-size="12.5" fill="#e6edf3" style="--k:say0"><tspan fill="#3ddc97">enter </tspan>document</text>
+<text class="mono walk" x="520" y="125.6" font-size="12.5" fill="#e6edf3" style="--k:say1"><tspan fill="#3ddc97">enter </tspan>  heading  <tspan fill="#8b949e">level 1</tspan></text>
+<text class="mono walk" x="520" y="143.2" font-size="12.5" fill="#e6edf3" style="--k:say2"><tspan fill="#3ddc97">enter </tspan>    text  <tspan fill="#8b949e">&quot;Hello, &quot;</tspan></text>
+<text class="mono walk" x="520" y="160.8" font-size="12.5" fill="#e6edf3" style="--k:say3"><tspan fill="#3ddc97">enter </tspan>    emph</text>
+<text class="mono walk" x="520" y="178.4" font-size="12.5" fill="#e6edf3" style="--k:say4"><tspan fill="#3ddc97">enter </tspan>      text  <tspan fill="#8b949e">&quot;world&quot;</tspan></text>
+<text class="mono walk" x="520" y="196" font-size="12.5" fill="#e6edf3" style="--k:say5"><tspan fill="#ff5c7a">exit  </tspan>    emph</text>
+<text class="mono walk" x="520" y="213.6" font-size="12.5" fill="#e6edf3" style="--k:say6"><tspan fill="#ff5c7a">exit  </tspan>  heading</text>
+<text class="mono walk" x="520" y="231.2" font-size="12.5" fill="#e6edf3" style="--k:say7"><tspan fill="#3ddc97">enter </tspan>  paragraph</text>
+<text class="mono walk" x="520" y="248.8" font-size="12.5" fill="#e6edf3" style="--k:say8"><tspan fill="#3ddc97">enter </tspan>    text  <tspan fill="#8b949e">&quot;A &quot;</tspan></text>
+<text class="mono walk" x="520" y="266.4" font-size="12.5" fill="#e6edf3" style="--k:say9"><tspan fill="#3ddc97">enter </tspan>    link  <tspan fill="#8b949e">https://x.org</tspan></text>
+<text class="mono walk" x="520" y="284" font-size="12.5" fill="#e6edf3" style="--k:say10"><tspan fill="#3ddc97">enter </tspan>      text  <tspan fill="#8b949e">&quot;link&quot;</tspan></text>
+<text class="mono walk" x="520" y="301.6" font-size="12.5" fill="#e6edf3" style="--k:say11"><tspan fill="#ff5c7a">exit  </tspan>    link</text>
+<text class="mono walk" x="520" y="319.2" font-size="12.5" fill="#e6edf3" style="--k:say12"><tspan fill="#3ddc97">enter </tspan>    text  <tspan fill="#8b949e">&quot; and &quot;</tspan></text>
+<text class="mono walk" x="520" y="336.8" font-size="12.5" fill="#e6edf3" style="--k:say13"><tspan fill="#3ddc97">enter </tspan>    code  <tspan fill="#8b949e">&quot;code&quot;</tspan></text>
+<text class="mono walk" x="520" y="354.4" font-size="12.5" fill="#e6edf3" style="--k:say14"><tspan fill="#3ddc97">enter </tspan>    text  <tspan fill="#8b949e">&quot;.&quot;</tspan></text>
+<text class="mono walk" x="520" y="372" font-size="12.5" fill="#e6edf3" style="--k:say15"><tspan fill="#ff5c7a">exit  </tspan>  paragraph</text>
+<text class="mono walk" x="520" y="389.6" font-size="12.5" fill="#e6edf3" style="--k:say16"><tspan fill="#ff5c7a">exit  </tspan>document</text>
+</svg>

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="330" viewBox="0 0 960 330" role="img" aria-label="A race rendering a 4 KB Markdown document to HTML: multimark 98.6 µs, cmarkgfm 114.3 µs, mistune 1.77 ms, commonmark.py 3.02 ms, markdown-it-py 3.03 ms.">
+<title>A race rendering a 4 KB Markdown document to HTML: multimark 98.6 µs, cmarkgfm 114.3 µs, mistune 1.77 ms, commonmark.py 3.02 ms, markdown-it-py 3.03 ms.</title>
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; }
+.draw { stroke-dasharray: 1 2; animation: draw var(--d, 0.6s) cubic-bezier(0.65, 0, 0.35, 1) var(--t, 0s) both; }
+@keyframes draw { from { stroke-dashoffset: 1.01; } to { stroke-dashoffset: 0; } }
+.rise { animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--t, 0s) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.fade { animation: fade 0.8s ease-out var(--t, 0s) both; }
+@keyframes fade { from { opacity: 0; } }
+.pop { transform-box: fill-box; transform-origin: center; animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) var(--t, 0s) both; }
+@keyframes pop { from { transform: scale(0); } }
+.bar { transform-box: fill-box; transform-origin: left center; animation: var(--k) 9.6s linear infinite; }
+.then { animation: var(--k) 9.6s ease-out infinite; }
+.cursor { opacity: 0; animation: cursor 9.6s linear infinite; }
+@keyframes cursor { 0.00% { opacity: 0; transform: translateX(0); } 6.25% { opacity: 0; transform: translateX(0); } 8.33% { opacity: 1; transform: translateX(0); } 71.49% { opacity: 1; transform: translateX(510px); } 76.69% { opacity: 0; transform: translateX(510px); } 100.00% { opacity: 0; transform: translateX(510px); } }
+@keyframes grow0 { 0.00% { transform: scaleX(0); opacity: 1; } 8.33% { transform: scaleX(0); } 10.39% { transform: scaleX(1); } 89.58% { transform: scaleX(1); opacity: 1; } 94.79% { transform: scaleX(1); opacity: 0; } 100.00% { transform: scaleX(1); opacity: 0; } }
+@keyframes land0 { 0.00% { opacity: 0; } 10.39% { opacity: 0; } 12.99% { opacity: 1; } 89.58% { opacity: 1; } 94.79% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes grow1 { 0.00% { transform: scaleX(0); opacity: 1; } 8.33% { transform: scaleX(0); } 10.71% { transform: scaleX(1); } 89.58% { transform: scaleX(1); opacity: 1; } 94.79% { transform: scaleX(1); opacity: 0; } 100.00% { transform: scaleX(1); opacity: 0; } }
+@keyframes land1 { 0.00% { opacity: 0; } 10.71% { opacity: 0; } 13.32% { opacity: 1; } 89.58% { opacity: 1; } 94.79% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes grow2 { 0.00% { transform: scaleX(0); opacity: 1; } 8.33% { transform: scaleX(0); } 45.27% { transform: scaleX(1); } 89.58% { transform: scaleX(1); opacity: 1; } 94.79% { transform: scaleX(1); opacity: 0; } 100.00% { transform: scaleX(1); opacity: 0; } }
+@keyframes land2 { 0.00% { opacity: 0; } 45.27% { opacity: 0; } 47.88% { opacity: 1; } 89.58% { opacity: 1; } 94.79% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes grow3 { 0.00% { transform: scaleX(0); opacity: 1; } 8.33% { transform: scaleX(0); } 71.19% { transform: scaleX(1); } 89.58% { transform: scaleX(1); opacity: 1; } 94.79% { transform: scaleX(1); opacity: 0; } 100.00% { transform: scaleX(1); opacity: 0; } }
+@keyframes land3 { 0.00% { opacity: 0; } 71.19% { opacity: 0; } 73.79% { opacity: 1; } 89.58% { opacity: 1; } 94.79% { opacity: 0; } 100.00% { opacity: 0; } }
+@keyframes grow4 { 0.00% { transform: scaleX(0); opacity: 1; } 8.33% { transform: scaleX(0); } 71.49% { transform: scaleX(1); } 89.58% { transform: scaleX(1); opacity: 1; } 94.79% { transform: scaleX(1); opacity: 0; } 100.00% { transform: scaleX(1); opacity: 0; } }
+@keyframes land4 { 0.00% { opacity: 0; } 71.49% { opacity: 0; } 74.09% { opacity: 1; } 89.58% { opacity: 1; } 94.79% { opacity: 0; } 100.00% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><linearGradient id="spectrum" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="1" y2="0"><stop offset="0.00" stop-color="#ff5c7a"/><stop offset="0.20" stop-color="#ff9147"/><stop offset="0.40" stop-color="#ffd23f"/><stop offset="0.60" stop-color="#3ddc97"/><stop offset="0.80" stop-color="#38bdf8"/><stop offset="1.00" stop-color="#a78bfa"/></linearGradient></defs>
+<rect x="0.5" y="0.5" width="959" height="329" rx="14" fill="#0d1117" stroke="#30363d"/>
+<text class="fade" x="32" y="42" font-size="17" font-weight="650" fill="#e6edf3">Rendering 4 KB of Markdown to HTML</text>
+<text class="fade" x="928" y="42" text-anchor="end" font-size="13" fill="#8b949e">each render slowed down 2,000× so you can watch it</text>
+<line x1="246" y1="68" x2="246" y2="274" stroke="#30363d" stroke-dasharray="3 4"/><text class="mono" x="246" y="292" font-size="11" fill="#6e7681" text-anchor="middle">0</text>
+<line x1="414.2" y1="68" x2="414.2" y2="274" stroke="#30363d" stroke-dasharray="3 4"/><text class="mono" x="414.2" y="292" font-size="11" fill="#6e7681" text-anchor="middle">1 ms</text>
+<line x1="582.5" y1="68" x2="582.5" y2="274" stroke="#30363d" stroke-dasharray="3 4"/><text class="mono" x="582.5" y="292" font-size="11" fill="#6e7681" text-anchor="middle">2 ms</text>
+<line x1="750.7" y1="68" x2="750.7" y2="274" stroke="#30363d" stroke-dasharray="3 4"/><text class="mono" x="750.7" y="292" font-size="11" fill="#6e7681" text-anchor="middle">3 ms</text>
+<g class="rise" style="--t:0.10s">
+<text x="32" y="97" font-size="15" font-weight="700" fill="url(#spectrum)">multimark</text>
+<rect x="170" y="82" width="56" height="20" rx="10" fill="#161b22" stroke="#30363d"/><text class="mono" x="198" y="96" font-size="11" fill="#8b949e" text-anchor="middle">C</text>
+<rect x="246" y="88" width="510" height="8" rx="4" fill="#161b22" stroke="#30363d"/>
+</g>
+<rect class="bar" x="246" y="88" width="16.6" height="8" rx="4" fill="url(#spectrum)" style="--k:grow0"/>
+<g class="then" style="--k:land0"><circle cx="262.6" cy="92" r="5.5" fill="#a78bfa" stroke="#0d1117" stroke-width="2"/><text class="mono" x="778" y="97" font-size="13" fill="#e6edf3">98.6 µs</text><text class="mono" x="928" y="97" font-size="12.5" fill="#a78bfa" text-anchor="end" font-weight="700">fastest</text></g>
+<g class="rise" style="--t:0.18s">
+<text x="32" y="139" font-size="15" font-weight="550" fill="#e6edf3">cmarkgfm</text>
+<rect x="170" y="124" width="56" height="20" rx="10" fill="#161b22" stroke="#30363d"/><text class="mono" x="198" y="138" font-size="11" fill="#8b949e" text-anchor="middle">C</text>
+<rect x="246" y="130" width="510" height="8" rx="4" fill="#161b22" stroke="#30363d"/>
+</g>
+<rect class="bar" x="246" y="130" width="19.2" height="8" rx="4" fill="#6e7681" style="--k:grow1"/>
+<g class="then" style="--k:land1"><circle cx="265.2" cy="134" r="5.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/><text class="mono" x="778" y="139" font-size="13" fill="#e6edf3">114.3 µs</text><text class="mono" x="928" y="139" font-size="12.5" fill="#8b949e" text-anchor="end">1.2×</text></g>
+<g class="rise" style="--t:0.26s">
+<text x="32" y="181" font-size="15" font-weight="550" fill="#e6edf3">mistune</text>
+<rect x="170" y="166" width="56" height="20" rx="10" fill="#161b22" stroke="#30363d"/><text class="mono" x="198" y="180" font-size="11" fill="#8b949e" text-anchor="middle">Python</text>
+<rect x="246" y="172" width="510" height="8" rx="4" fill="#161b22" stroke="#30363d"/>
+</g>
+<rect class="bar" x="246" y="172" width="298.3" height="8" rx="4" fill="#6e7681" style="--k:grow2"/>
+<g class="then" style="--k:land2"><circle cx="544.3" cy="176" r="5.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/><text class="mono" x="778" y="181" font-size="13" fill="#e6edf3">1.77 ms</text><text class="mono" x="928" y="181" font-size="12.5" fill="#8b949e" text-anchor="end">18×</text></g>
+<g class="rise" style="--t:0.34s">
+<text x="32" y="223" font-size="15" font-weight="550" fill="#e6edf3">commonmark.py</text>
+<rect x="170" y="208" width="56" height="20" rx="10" fill="#161b22" stroke="#30363d"/><text class="mono" x="198" y="222" font-size="11" fill="#8b949e" text-anchor="middle">Python</text>
+<rect x="246" y="214" width="510" height="8" rx="4" fill="#161b22" stroke="#30363d"/>
+</g>
+<rect class="bar" x="246" y="214" width="507.6" height="8" rx="4" fill="#6e7681" style="--k:grow3"/>
+<g class="then" style="--k:land3"><circle cx="753.6" cy="218" r="5.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/><text class="mono" x="778" y="223" font-size="13" fill="#e6edf3">3.02 ms</text><text class="mono" x="928" y="223" font-size="12.5" fill="#8b949e" text-anchor="end">31×</text></g>
+<g class="rise" style="--t:0.42s">
+<text x="32" y="265" font-size="15" font-weight="550" fill="#e6edf3">markdown-it-py</text>
+<rect x="170" y="250" width="56" height="20" rx="10" fill="#161b22" stroke="#30363d"/><text class="mono" x="198" y="264" font-size="11" fill="#8b949e" text-anchor="middle">Python</text>
+<rect x="246" y="256" width="510" height="8" rx="4" fill="#161b22" stroke="#30363d"/>
+</g>
+<rect class="bar" x="246" y="256" width="510" height="8" rx="4" fill="#6e7681" style="--k:grow4"/>
+<g class="then" style="--k:land4"><circle cx="756" cy="260" r="5.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/><text class="mono" x="778" y="265" font-size="13" fill="#e6edf3">3.03 ms</text><text class="mono" x="928" y="265" font-size="12.5" fill="#8b949e" text-anchor="end">31×</text></g>
+<line class="cursor" x1="246" y1="66" x2="246" y2="276" stroke="#a78bfa" stroke-width="1.5" stroke-opacity="0.7"/>
+<text class="fade" x="32" y="318" font-size="12.5" fill="#8b949e" style="--t:0.6s">Mean of 1,000 renders of a 4,450-byte document. multimark and cmarkgfm wrap cmark-gfm (C); the rest are pure Python.</text>
+</svg>
