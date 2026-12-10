@@ -115,6 +115,7 @@ int cmark_node_get_start_column(cmark_node *node);
 int cmark_node_get_end_line(cmark_node *node);
 int cmark_node_get_end_column(cmark_node *node);
 _Bool cmark_gfm_extensions_get_math_display(cmark_node *node);
+cmark_node_type cmark_gfm_extensions_get_math_node_type(void);
 
 /* Node creation and mutation */
 cmark_node *cmark_node_new(cmark_node_type type);
@@ -132,6 +133,7 @@ int cmark_node_set_list_type(cmark_node *node, cmark_list_type type);
 int cmark_node_set_list_start(cmark_node *node, int start);
 int cmark_node_set_list_tight(cmark_node *node, int tight);
 int cmark_node_set_fence_info(cmark_node *node, const char *info);
+int cmark_node_set_on_enter(cmark_node *node, const char *on_enter);
 
 /* Iterator */
 typedef struct cmark_iter cmark_iter;
