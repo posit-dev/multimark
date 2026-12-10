@@ -2,6 +2,7 @@ import pytest
 from click.testing import CliRunner
 
 from multimark import (
+    NodeType,
     Parser,
     markdown_to_commonmark,
     markdown_to_html,
@@ -199,6 +200,132 @@ class TestNode:
         root = parse("$$y$$", extensions=MATH)
         assert root.math_display is False
         assert root.first_child.first_child.first_child.math_display is False
+
+    def test_node_type(self):
+        root = parse("a $x$", extensions=MATH)
+        math = root.first_child.first_child.next
+        assert math.type is NodeType.MATH
+        assert NodeType.MATH not in (NodeType.NONE, NodeType.CUSTOM_INLINE)
+        assert [n for e, n in root.walk() if n.type == NodeType.MATH] == [math, math]
+
+    def test_tex(self):
+        root = parse("a $x < y$ and $$\\sum_i z_i$$", extensions=MATH)
+        maths = [n for e, n in root.walk() if e == "enter" and n.type == NodeType.MATH]
+        assert [n.tex for n in maths] == ["x < y", "\\sum_i z_i"]
+        assert root.tex is None
+        assert root.first_child.first_child.tex is None
+        assert repr(maths[0]) == "<Node math 'x < y'>"
+
+
+def _show(tex, display):
+    return f"<m{' d' if display else ''}>{tex}</m>"
+
+
+class TestMathRenderer:
+    def test_markdown_to_html(self):
+        html = markdown_to_html(
+            "Let $a<b$ and $$\\sum_i x_i$$ cost $5.\n", extensions=MATH, math_renderer=_show
+        )
+        assert html == "<p>Let <m>a<b</m> and <m d>\\sum_i x_i</m> cost $5.</p>\n"
+
+    def test_tex_is_verbatim(self):
+        calls = []
+
+        def record(tex, display):
+            calls.append((tex, display))
+            return ""
+
+        md = "$a -- *b* &amp; c$ $$\n d \n$$"
+        markdown_to_html(md, extensions=MATH, smart=True, math_renderer=record)
+        assert calls == [("a -- *b* &amp; c", False), ("d", True)]
+
+    def test_written_as_is_when_not_unsafe(self):
+        html = markdown_to_html("$x$ <b>y</b>", extensions=MATH, math_renderer=_show)
+        assert html == "<p><m>x</m> <!-- raw HTML omitted -->y<!-- raw HTML omitted --></p>\n"
+
+    def test_no_math(self):
+        def fail(tex, display):
+            raise AssertionError("not called")
+
+        md = "It costs $5 or $10.\n\n`$x$` is code."
+        assert markdown_to_html(md, extensions=MATH, math_renderer=fail) == markdown_to_html(
+            md, extensions=MATH
+        )
+
+    def test_other_containers(self):
+        md = (
+            "# $h$\n\n- [$l$](u) ~~$s$~~\n  > $q$\n\n| a |\n|---|\n| $c$ **$d$** |\n\n"
+            "x[^1]\n\n[^1]: $f$\n"
+        )
+        extensions = ["math", "table", "strikethrough"]
+        html = markdown_to_html(md, extensions=extensions, footnotes=True, math_renderer=_show)
+        assert "math" not in html
+        for tex in "hlsqcdf":
+            assert f"<m>{tex}</m>" in html
+
+    def test_image_alt_keeps_tex(self):
+        md = "![alt $x$ end](u.png) and $y$"
+        html = markdown_to_html(md, extensions=MATH, math_renderer=_show)
+        assert html == '<p><img src="u.png" alt="alt x end" /> and <m>y</m></p>\n'
+
+    def test_needs_math_extension(self):
+        with pytest.raises(ValueError, match="'math' extension"):
+            markdown_to_html("$x$", math_renderer=_show)
+        with pytest.raises(ValueError, match="'math' extension"):
+            markdown_to_html("$x$", extensions=["table"], math_renderer=_show)
+        with Parser(extensions=["table"]) as p:
+            p.feed("$x$")
+            with pytest.raises(ValueError, match="'math' extension"):
+                p.render_html(math_renderer=_show)
+
+    def test_must_return_str(self):
+        with pytest.raises(TypeError, match="must return a str, got NoneType"):
+            markdown_to_html("$x$", extensions=MATH, math_renderer=lambda tex, display: None)
+
+    def test_parser_render_html(self):
+        with Parser(extensions=MATH) as p:
+            p.feed("$x")
+            p.feed("^2$\n")
+            assert p.render_html(math_renderer=_show) == "<p><m>x^2</m></p>\n"
+            assert p.render_html() == '<p><span class="math inline">\\(x^2\\)</span></p>\n'
+
+    def test_node_render_html_leaves_tree_unchanged(self):
+        md = "a $x$ b\n\n| t |\n|---|\n| $$y$$ |\n"
+        root = parse(md, extensions=["math", "table"])
+        before = (root.render_html(), root.render_commonmark())
+        assert "<m>x</m>" in root.render_html(math_renderer=_show)
+        assert "<m d>y</m>" in root.render_html(math_renderer=_show)
+        assert (root.render_html(), root.render_commonmark()) == before
+        assert [n.tex for e, n in root.walk() if e == "enter" and n.type == NodeType.MATH] == [
+            "x",
+            "y",
+        ]
+
+    def test_tree_restored_after_error(self):
+        root = parse("$a$ $b$ $c$", extensions=MATH)
+        before = root.render_html()
+        calls = []
+
+        def fail_on_b(tex, display):
+            calls.append(tex)
+            if tex == "b":
+                raise RuntimeError("no")
+            return "<ok/>"
+
+        with pytest.raises(RuntimeError):
+            root.render_html(math_renderer=fail_on_b)
+        assert calls == ["a", "b"]
+        assert root.render_html() == before
+
+    def test_render_math_node(self):
+        root = parse("a $$x$$", extensions=MATH)
+        math = root.first_child.first_child.next
+        assert math.render_html(math_renderer=_show) == "<m d>x</m>"
+
+    def test_subtree(self):
+        root = parse("$a$\n\n- $b$\n", extensions=MATH)
+        lst = root.first_child.next
+        assert lst.render_html(math_renderer=_show) == "<ul>\n<li><m>b</m></li>\n</ul>\n"
 
 
 class TestSourcepos:
