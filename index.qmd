@@ -1,68 +1,368 @@
-Fast Python bindings to [cmark-gfm](https://github.com/github/cmark-gfm), the C reference implementation of CommonMark with GitHub Flavored Markdown extensions. Render Markdown to six output formats from a single, lightweight package.
+---
+title: ""
+include-in-header:
+  - text: |
+      <link rel="stylesheet" href="assets/homepage/homepage.css">
+      <noscript><style>.gd-homepage .gd-hero-logo { opacity: 1 !important; animation: none !important; }</style></noscript>
+      <script src="assets/homepage/backdrop.js" defer></script>
+      <script src="assets/homepage/homepage.js" defer></script>
+      <script src="assets/homepage/prism.js" defer></script>
+---
 
-## Install and Go
+multimark is a fast Python binding to [cmark-gfm](https://github.com/github/cmark-gfm), GitHub's
+fork of the C reference implementation of CommonMark. Give it a string of Markdown and get back
+HTML, LaTeX, a man page, XML, normalized CommonMark or plain text, with tables, task lists,
+strikethrough, autolinks, footnotes and TeX math whenever you want them.
 
-```bash
-pip install multimark
+```{python}
+#| echo: false
+#| output: false
+import html
+import json
+
+from IPython.display import HTML
+
+import multimark as mm
+
+FORMATS = [
+    ("html", "HTML", ".html"),
+    ("latex", "LaTeX", ".tex"),
+    ("man", "man", ".1"),
+    ("commonmark", "CommonMark", ".md"),
+    ("xml", "XML", ".xml"),
+    ("plaintext", "Plain text", ".txt"),
+]
+
+
+def _render(name, text, **options):
+    return getattr(mm, f"markdown_to_{name}")(text, **options)
+
+
+def _data(data, cls):
+    # (JSON in a script tag, with any `</` escaped so it can't close the tag)
+    payload = json.dumps(data).replace("</", "<\\/")
+    return f'<script type="application/json" class="{cls}">{payload}</script>'
 ```
 
-Wheels are available for Linux, macOS, and Windows (Python 3.9+). No system dependencies required.
+::: {.mm-cta}
+[Get started](user-guide/quick-start.html){.mm-btn .mm-btn-primary}
+[Read the User Guide](user-guide/introduction.html){.mm-btn}
+[Browse the reference](reference/index.html){.mm-btn}
 
-```python
-from multimark import markdown_to_html
+```{=html}
+<button type="button" class="mm-install" data-copy="pip install multimark" aria-label="Copy the install command">
+  <code><span class="mm-prompt">$</span> pip install multimark</code>
+  <i class="bi bi-clipboard" aria-hidden="true"></i>
+</button>
+```
+:::
 
-markdown_to_html("**Hello**, *world*!")
-# '<p><strong>Hello</strong>, <em>world</em>!</p>\n'
+```{=html}
+<div class="mm-stats" role="list">
+  <div class="mm-stat" role="listitem"><span class="mm-stat-num" data-count="6">6</span><span class="mm-stat-label">output formats</span></div>
+  <div class="mm-stat" role="listitem"><span class="mm-stat-num" data-count="6">6</span><span class="mm-stat-label">syntax extensions</span></div>
+  <div class="mm-stat" role="listitem"><span class="mm-stat-num" data-count="99" data-prefix="~" data-suffix=" µs">~99 µs</span><span class="mm-stat-label">to render 4 KB of Markdown</span></div>
+  <div class="mm-stat" role="listitem"><span class="mm-stat-num" data-count="30" data-suffix="×">30×</span><span class="mm-stat-label">faster than markdown-it-py</span></div>
+  <div class="mm-stat" role="listitem"><span class="mm-stat-num" data-count="6800" data-suffix="+">6,800+</span><span class="mm-stat-label">tests</span></div>
+</div>
 ```
 
-## Six Output Formats
+## One source, six destinations {.mm-heading data-eyebrow="Renderers"}
 
-| Function | Output |
-|----------|--------|
-| `markdown_to_html()` | HTML |
-| `markdown_to_latex()` | LaTeX |
-| `markdown_to_man()` | groff man page |
-| `markdown_to_commonmark()` | Normalized CommonMark |
-| `markdown_to_xml()` | XML (AST) |
-| `markdown_to_plaintext()` | Readable plain text |
+Every renderer takes the same string and the same options, so switching formats is a matter of
+changing one word. Pick a format to see what this document turns into. Then make it your own: the
+first edit boots the real multimark, compiled to WebAssembly, right here in your browser.
 
-Every renderer shares the same interface: pass a Markdown string, get formatted output back. No intermediate objects, no setup.
+```{python}
+#| echo: false
+SAMPLE = r"""# Hello, *multimark*
 
-## GitHub Flavored Markdown Built In
+Write it **once**, render it ~~twice~~ six ways.
 
-Enable tables, strikethrough, autolinks, task lists, and tag filtering with a single argument:
+- [x] Tables and task lists
+- [x] Autolinks: https://commonmark.org
+- [ ] Math: $e^{i\pi} + 1 = 0$
 
-```python
-from multimark import markdown_to_html
+| Format | Function             |
+|--------|----------------------|
+| HTML   | `markdown_to_html()` |
+"""
 
-markdown_to_html(
-    "| A | B |\n|---|---|\n| 1 | 2 |\n",
-    extensions=["table"],
+PRISM_EXTENSIONS = ["table", "strikethrough", "tasklist", "autolink", "math"]
+_outputs = {name: _render(name, SAMPLE, extensions=PRISM_EXTENSIONS) for name, _, _ in FORMATS}
+
+_chips = "".join(
+    f'<button type="button" class="mm-chip" data-ext="{ext}" aria-pressed="true">{ext}</button>'
+    for ext in PRISM_EXTENSIONS
+) + "".join(
+    f'<button type="button" class="mm-chip mm-chip-opt" data-opt="{opt}" aria-pressed="false">'
+    f"{opt}=True</button>"
+    for opt in ("footnotes", "smart")
+)
+_tabs = "".join(
+    f'<button type="button" role="tab" class="mm-tab mm-fmt-{name}" data-format="{name}" '
+    f'aria-selected="{"true" if name == "html" else "false"}">'
+    f'<span class="mm-tab-name">{label}</span><span class="mm-tab-ext">{ext}</span></button>'
+    for name, label, ext in FORMATS
+)
+
+HTML(
+    '<div class="mm-prism">'
+    '<div class="mm-pane mm-editor">'
+    '<div class="mm-bar"><span class="mm-lights" aria-hidden="true"><i></i><i></i><i></i></span>'
+    '<span class="mm-file">input.md</span>'
+    '<span class="mm-status" data-state="static" aria-live="polite"><span class="mm-status-dot"></span>'
+    '<span class="mm-status-text">Pre-rendered · edit to go live</span></span>'
+    '<button type="button" class="mm-reset" hidden>Reset</button></div>'
+    f'<div class="mm-chips" role="group" aria-label="Extensions and options">{_chips}</div>'
+    f'<textarea class="mm-input" spellcheck="false" aria-label="Markdown to render">{html.escape(SAMPLE)}</textarea>'
+    '<div class="mm-progress" aria-hidden="true"></div>'
+    "</div>"
+    '<svg class="mm-fan" aria-hidden="true"></svg>'
+    f'<div class="mm-tabs" role="tablist" aria-label="Output format">{_tabs}</div>'
+    '<div class="mm-pane mm-output">'
+    '<div class="mm-bar"><code class="mm-call">markdown_to_html(text, extensions=[…])</code>'
+    '<span class="mm-time"></span>'
+    '<span class="mm-view" role="group" aria-label="Show the HTML as">'
+    '<button type="button" data-view="source" aria-pressed="true">Source</button>'
+    '<button type="button" data-view="preview" aria-pressed="false">Preview</button></span>'
+    '<button type="button" class="mm-copy" aria-label="Copy the output">'
+    '<i class="bi bi-clipboard" aria-hidden="true"></i></button></div>'
+    f'<pre class="mm-code"><code>{html.escape(_outputs["html"])}</code></pre>'
+    '<div class="mm-preview" hidden></div>'
+    "</div>"
+    + _data({"sample": SAMPLE, "outputs": _outputs}, "mm-prism-data")
+    + "</div>"
 )
 ```
 
-## Safe by Default
+[Output formats →](user-guide/output-formats.html){.mm-more}
+[GFM extensions →](user-guide/gfm-extensions.html){.mm-more}
 
-The HTML renderer strips raw HTML unless you explicitly opt in with `unsafe=True`. The plaintext renderer always omits raw HTML. Smart punctuation, source position mapping, footnotes, and line wrapping are all one keyword argument away.
+## TeX math that travels {.mm-heading data-eyebrow="Math"}
 
-```python
-markdown_to_html('"Hello" -- world...', smart=True)
-# '<p>\u201cHello\u201d \u2013 world\u2026</p>\n'
+Turn on the `math` extension and `$...$` and `$$...$$` become math nodes in the tree, written out
+the right way for each format: MathJax- and KaTeX-ready spans in HTML, `\(...\)` and `\[...\]` in
+LaTeX, and `<math>` elements in XML. Want it typeset up front? Pass a `math_renderer=` function and
+it's called for every formula while the HTML is made.
+
+:::: {.mm-math}
+
+::: {.mm-math-stage}
+$$
+\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
+$$
+:::
+
+```{python}
+#| echo: false
+MATH = r"$$\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}$$"
+
+
+def _math_row(name, label, code):
+    return (
+        f'<div class="mm-math-row mm-fmt-{name}"><span class="mm-math-label">{label}</span>'
+        f"<code>{html.escape(code.strip())}</code></div>"
+    )
+
+
+_xml = _render("xml", MATH, extensions=["math"])
+_xml = _xml[_xml.index("<math") : _xml.index("</math>") + len("</math>")]
+_xml = " ".join(line.strip() for line in _xml.splitlines())
+
+HTML(
+    '<div class="mm-math-rows">'
+    + _math_row("commonmark", "Markdown", MATH)
+    + _math_row("html", "HTML", _render("html", MATH, extensions=["math"]).removeprefix("<p>").removesuffix("</p>\n"))
+    + _math_row("latex", "LaTeX", _render("latex", MATH, extensions=["math"]))
+    + _math_row("xml", "XML", _xml)
+    + "</div>"
+)
 ```
 
+::::
+
+[TeX math →](user-guide/gfm-extensions.html#tex-math){.mm-more}
+
+## Fast, because it's C {.mm-heading data-eyebrow="Speed"}
+
+The parsing and rendering happen in compiled C, so a 4 KB document with headings, lists, code, a
+table and a block quote renders in about a tenth of a millisecond: that's some ten thousand
+documents a second on one core. Here's one render in each library, slowed down a thousand times so
+there's something to see.
+
 ```{=html}
-<div class="gd-cta-grid">
-  <a href="user-guide/introduction.html" class="gd-cta-card">
-    <span class="gd-cta-icon">📖</span>
-    <span class="gd-cta-title">User Guide</span>
-    <span class="gd-cta-desc">Installation, quick start, extensions, output formats, options, and recipes.</span>
-    <span class="gd-cta-arrow">→</span>
+<div class="mm-race" data-scale="1000">
+  <div class="mm-race-head">
+    <span class="mm-race-clock" aria-hidden="true">0.0 µs</span>
+    <button type="button" class="mm-race-replay"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Race again</button>
+  </div>
+  <div class="mm-lane mm-lane-us" data-us="98.6">
+    <span class="mm-lane-name">multimark</span><span class="mm-lane-engine">C</span>
+    <span class="mm-lane-track"><i class="mm-lane-fill"></i></span>
+    <span class="mm-lane-time">98.6 µs</span>
+  </div>
+  <div class="mm-lane" data-us="114.3">
+    <span class="mm-lane-name">cmarkgfm</span><span class="mm-lane-engine">C</span>
+    <span class="mm-lane-track"><i class="mm-lane-fill"></i></span>
+    <span class="mm-lane-time">114.3 µs</span>
+  </div>
+  <div class="mm-lane" data-us="1773.0">
+    <span class="mm-lane-name">mistune</span><span class="mm-lane-engine">Python</span>
+    <span class="mm-lane-track"><i class="mm-lane-fill"></i></span>
+    <span class="mm-lane-time">1,773.0 µs</span>
+  </div>
+  <div class="mm-lane" data-us="3016.9">
+    <span class="mm-lane-name">commonmark.py</span><span class="mm-lane-engine">Python</span>
+    <span class="mm-lane-track"><i class="mm-lane-fill"></i></span>
+    <span class="mm-lane-time">3,016.9 µs</span>
+  </div>
+  <div class="mm-lane" data-us="3031.3">
+    <span class="mm-lane-name">markdown-it-py</span><span class="mm-lane-engine">Python</span>
+    <span class="mm-lane-track"><i class="mm-lane-fill"></i></span>
+    <span class="mm-lane-time">3,031.3 µs</span>
+  </div>
+  <p class="mm-race-note">The average time to render the Performance page's 4,450-byte benchmark document to HTML, over 1,000 runs, with tables and strikethrough on where the library has them.</p>
+</div>
+```
+
+[Performance →](user-guide/performance.html){.mm-more}
+
+## A tree you can walk {.mm-heading data-eyebrow="Parsing"}
+
+Rendering is one step; `parse()` stops halfway, handing you the document as a tree of nodes to
+read, walk and rewrite before you render it (or any part of it). Here's `walk()` visiting each node
+of a short document in turn, entering a node before its children and leaving it after.
+
+:::: {.mm-ast}
+
+```{python}
+from multimark import parse
+
+doc = parse(
+    "# Hello, *world*\n\n"
+    "Try $e^{i\\pi} + 1 = 0$ or a [link](https://x.org).",
+    extensions=["math"],
+)
+
+for event, node in doc.walk():
+    print(f"{event:<5}", node.type_string)
+```
+
+```{python}
+#| echo: false
+def _detail(node):
+    kind = node.type_string
+    if kind == "heading":
+        return f"level {node.heading_level}"
+    if kind == "math":
+        return node.tex
+    if kind == "link":
+        return node.url
+    if kind in ("text", "code"):
+        return repr(node.literal)
+    return ""
+
+
+_nodes = []
+_events = []
+_index = {}
+for _event, _node in doc.walk():
+    if _event == "enter":
+        _parent = _index.get(_node.parent, -1)
+        _index[_node] = len(_nodes)
+        _nodes.append(
+            {
+                "type": _node.type_string,
+                "detail": _detail(_node),
+                "depth": _nodes[_parent]["depth"] + 1 if _parent >= 0 else 0,
+                "parent": _parent,
+            }
+        )
+    _events.append([_event, _index[_node]])
+
+HTML(f'<div class="mm-tree" role="img" aria-label="The tree of nodes that parse() returns">{_data({"nodes": _nodes, "events": _events}, "mm-tree-data")}</div>')
+```
+
+::::
+
+[Parsing and the AST →](user-guide/parsing-and-ast.html){.mm-more}
+
+## Everything in the box {.mm-heading data-eyebrow="Features"}
+
+```{=html}
+<div class="mm-cards">
+  <a class="mm-card" href="user-guide/output-formats.html">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16H11"/><path d="M11 16L18 7H29"/><path d="M11 16H29"/><path d="M11 16L18 25H29"/></svg>
+    <span class="mm-card-title">Six renderers</span>
+    <span class="mm-card-text">HTML, LaTeX, groff man, CommonMark, XML and plain text, all with the same call signature, and <code>width=</code> to wrap the text formats.</span>
   </a>
-  <a href="reference/index.html" class="gd-cta-card">
-    <span class="gd-cta-icon">⚙️</span>
-    <span class="gd-cta-title">API Reference</span>
-    <span class="gd-cta-desc">Full documentation for every renderer, option flag, and utility function.</span>
-    <span class="gd-cta-arrow">→</span>
+  <a class="mm-card" href="user-guide/gfm-extensions.html">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5H25A3 3 0 0 1 28 8V24A3 3 0 0 1 25 27H7A3 3 0 0 1 4 24V8A3 3 0 0 1 7 5Z"/><path d="M4 12H28"/><path d="M13 12V27"/><path d="M17 20L19.5 22.5L24 17"/></svg>
+    <span class="mm-card-title">GitHub Flavored Markdown</span>
+    <span class="mm-card-text">Tables, task lists, strikethrough, autolinks and the tag filter, each switched on by name, plus footnotes.</span>
+  </a>
+  <a class="mm-card" href="user-guide/gfm-extensions.html#tex-math">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M25 7H8L17 16L8 25H25"/></svg>
+    <span class="mm-card-title">TeX math</span>
+    <span class="mm-card-text">Inline and display math with Pandoc's dollar rules, ready for MathJax or KaTeX, or typeset by your own <code>math_renderer=</code>.</span>
+  </a>
+  <a class="mm-card" href="user-guide/security.html">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3L27 7.5V15C27 21.5 22.5 26.5 16 29C9.5 26.5 5 21.5 5 15V7.5Z"/><path d="M11 16L14.5 19.5L21 12.5"/></svg>
+    <span class="mm-card-title">Safe by default</span>
+    <span class="mm-card-text">Raw HTML and <code>javascript:</code> links are stripped until you pass <code>unsafe=True</code>, and the tag filter defangs the riskiest tags when you do.</span>
+  </a>
+  <a class="mm-card" href="user-guide/parsing-and-ast.html">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4V23A4 4 0 0 0 12 27H19"/><path d="M8 11A4 4 0 0 0 12 15H19"/><path d="M19 11H27V19H19Z"/><path d="M19 23H27V31"/></svg>
+    <span class="mm-card-title">A tree to work with</span>
+    <span class="mm-card-text"><code>parse()</code> returns nodes to walk, edit and re-render, and <code>Parser</code> takes its input a piece at a time.</span>
+  </a>
+  <a class="mm-card" href="user-guide/options-and-flags.html">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 10H28"/><path d="M4 22H28"/><path d="M12 6V14"/><path d="M21 18V26"/></svg>
+    <span class="mm-card-title">Options and flags</span>
+    <span class="mm-card-text">Smart punctuation, hard breaks, source positions and more, as keyword arguments or as <code>Options</code> flags to combine.</span>
+  </a>
+  <a class="mm-card" href="user-guide/cli.html">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 5H26A3 3 0 0 1 29 8V24A3 3 0 0 1 26 27H6A3 3 0 0 1 3 24V8A3 3 0 0 1 6 5Z"/><path d="M9 12L14 16L9 20"/><path d="M16 21H23"/></svg>
+    <span class="mm-card-title">A command line</span>
+    <span class="mm-card-text"><code>multimark README.md --to man</code> works in a shell, a pipe or a Makefile, with every option as a flag.</span>
+  </a>
+  <a class="mm-card" href="user-guide/installation.html">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3L27.5 9.5V22.5L16 29L4.5 22.5V9.5Z"/><path d="M4.5 9.5L16 16L27.5 9.5"/><path d="M16 16V29"/></svg>
+    <span class="mm-card-title">Wheels everywhere</span>
+    <span class="mm-card-text">Prebuilt for Linux, macOS and Windows on Python 3.9 and up, and for Pyodide in the browser. Nothing to compile.</span>
+  </a>
+  <a class="mm-card" href="https://github.github.com/gfm/">
+    <svg class="mm-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3A13 13 0 1 1 15.99 3Z"/><path d="M10 16.5L14 20.5L22 12"/></svg>
+    <span class="mm-card-title">True to the spec</span>
+    <span class="mm-card-text">It's GitHub's own cmark-gfm underneath, and the test suite checks every example in the GFM spec.</span>
   </a>
 </div>
 ```
+
+## Get started {.mm-heading data-eyebrow="Install"}
+
+```{python}
+#| echo: false
+_hello = "**Hello**, *world*!"
+_lines = [
+    ("cmd", "$ pip install multimark"),
+    ("cmd", f"$ echo '{_hello}' | multimark --to latex"),
+    ("out", _render("latex", _hello).strip()),
+    ("cmd", "$ python"),
+    ("py", ">>> from multimark import markdown_to_html"),
+    ("py", f'>>> markdown_to_html("{_hello}")'),
+    ("out", repr(_render("html", _hello))),
+]
+HTML(
+    '<div class="mm-term">'
+    '<div class="mm-bar"><span class="mm-lights" aria-hidden="true"><i></i><i></i><i></i></span>'
+    '<span class="mm-file">zsh</span></div>'
+    '<pre class="mm-term-body"><code>'
+    + "".join(f'<span class="mm-line mm-line-{kind}">{html.escape(text)}</span>' for kind, text in _lines)
+    + "</code></pre></div>"
+)
+```
+
+Then take the [quick start](user-guide/quick-start.html), a short tour of rendering, extensions and
+options, or read the [User Guide](user-guide/introduction.html) from the beginning.
