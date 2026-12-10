@@ -34,6 +34,7 @@ pip install multimark
 | Enable autolinks | `markdown_to_html(text, extensions=["autolink"])` |
 | Enable task lists | `markdown_to_html(text, extensions=["tasklist"])` |
 | Enable TeX math (`$...$`, `$$...$$`) | `markdown_to_html(text, extensions=["math"])` |
+| Typeset TeX math yourself (e.g., as MathML) | `markdown_to_html(text, extensions=["math"], math_renderer=fn)`, where `fn(tex, display)` returns HTML |
 | Combine multiple options | `markdown_to_html(text, options=Options.SMART \| Options.UNSAFE)` |
 | Check bundled cmark-gfm version | `cmark_version()` |
 
