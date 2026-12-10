@@ -5,7 +5,15 @@ from enum import IntEnum
 from typing import Generator, Sequence
 
 from multimark._binding import ffi, lib
-from multimark._cmark import _build_options, _get_extension, VALID_EXTENSIONS
+from multimark._cmark import (
+    _MATH_NODE_TYPE,
+    MathRenderer,
+    VALID_EXTENSIONS,
+    _build_options,
+    _get_extension,
+    _math_tex,
+    _render_html,
+)
 
 
 class NodeType(IntEnum):
@@ -36,6 +44,8 @@ class NodeType(IntEnum):
     LINK = lib.CMARK_NODE_LINK
     IMAGE = lib.CMARK_NODE_IMAGE
     FOOTNOTE_REFERENCE = lib.CMARK_NODE_FOOTNOTE_REFERENCE
+    # Extension nodes
+    MATH = _MATH_NODE_TYPE
 
 
 class ListType(IntEnum):
@@ -323,10 +333,22 @@ class Node:
         """Whether a `math` node is display math (`$$...$$`).
 
         `False` for inline math (`$...$`) and for all other node types. A math node's
-        TeX source is the `literal` of its single text child.
+        TeX source is its `tex`.
         """
         self._check_alive()
         return bool(lib.cmark_gfm_extensions_get_math_display(self._ptr))
+
+    @property
+    def tex(self) -> str | None:
+        """The TeX source of a `math` node, without its dollar signs.
+
+        `None` for all other node types. It's the `literal` of the math node's single text
+        child.
+        """
+        self._check_alive()
+        if lib.cmark_node_get_type(self._ptr) != _MATH_NODE_TYPE:
+            return None
+        return _math_tex(self._ptr)
 
     # -- Source positions --
 
@@ -443,20 +465,25 @@ class Node:
 
     # -- Rendering --
 
-    def render_html(self, *, sourcepos: bool = False, unsafe: bool = False) -> str:
-        """Render this subtree as HTML."""
+    def render_html(
+        self,
+        *,
+        sourcepos: bool = False,
+        unsafe: bool = False,
+        math_renderer: MathRenderer | None = None,
+    ) -> str:
+        """Render this subtree as HTML.
+
+        `math_renderer` is a function `math_renderer(tex, display)` that returns the HTML
+        for each math node, as in `markdown_to_html()`. The tree is left unchanged.
+        """
         self._check_alive()
         opts = 0
         if sourcepos:
             opts |= lib.CMARK_OPT_SOURCEPOS
         if unsafe:
             opts |= lib.CMARK_OPT_UNSAFE
-        result_ptr = lib.cmark_render_html(self._ptr, opts, ffi.NULL)
-        if result_ptr == ffi.NULL:
-            raise MemoryError("Failed to render")
-        result = ffi.string(result_ptr).decode("utf-8")
-        lib.free(result_ptr)
-        return result
+        return _render_html(self._ptr, opts, ffi.NULL, math_renderer)
 
     def render_xml(self, *, sourcepos: bool = False) -> str:
         """Render this subtree as XML."""
@@ -526,8 +553,8 @@ class Node:
         extra = ""
         if self.type == NodeType.HEADING:
             extra = f" level={self.heading_level}"
-        elif self.type in (NodeType.TEXT, NodeType.CODE):
-            lit = self.literal
+        elif self.type in (NodeType.TEXT, NodeType.CODE, NodeType.MATH):
+            lit = self.tex if self.type == NodeType.MATH else self.literal
             if lit and len(lit) > 30:
                 lit = lit[:27] + "..."
             extra = f" {lit!r}"

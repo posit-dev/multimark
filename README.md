@@ -124,6 +124,14 @@ markdown_to_html("Euler: $e^{i\\pi} + 1 = 0$, costing $5", extensions=["math"])
 # '<p>Euler: <span class="math inline">\\(e^{i\\pi} + 1 = 0\\)</span>, costing $5</p>\n'
 ```
 
+To typeset the math when the HTML is made (as MathML, say), pass a function that turns
+TeX into HTML:
+
+```python
+markdown_to_html("$x^2$", extensions=["math"], math_renderer=lambda tex, display: f"<code>{tex}</code>")
+# '<p><code>x^2</code></p>\n'
+```
+
 LaTeX output uses `\(...\)` and `\[...\]`; the CommonMark, man, and plaintext renderers
 keep the dollar delimiters.
 

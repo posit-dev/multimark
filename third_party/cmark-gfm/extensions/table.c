@@ -9,6 +9,7 @@
 #include "ext_scanners.h"
 #include "strikethrough.h"
 #include "table.h"
+#include "texmath.h"
 #include "cmark-gfm-core-extensions.h"
 
 // Limit to prevent a malicious input from causing a denial of service.
@@ -549,7 +550,11 @@ static int can_contain(cmark_syntax_extension *extension, cmark_node *node,
            child_type == CMARK_NODE_LINK || child_type == CMARK_NODE_IMAGE ||
            child_type == CMARK_NODE_STRIKETHROUGH ||
            child_type == CMARK_NODE_HTML_INLINE ||
-           child_type == CMARK_NODE_FOOTNOTE_REFERENCE;
+           child_type == CMARK_NODE_FOOTNOTE_REFERENCE ||
+           // multimark addition: math, and custom inlines (which hold rendered
+           // math when it's swapped for a math node)
+           (CMARK_NODE_MATH && child_type == CMARK_NODE_MATH) ||
+           child_type == CMARK_NODE_CUSTOM_INLINE;
   }
   return false;
 }
