@@ -1,11 +1,17 @@
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Callable, Sequence
 
 from multimark._binding import ffi, lib
 
 # Register all built-in GFM extensions once at import time.
 lib.cmark_gfm_core_extensions_ensure_registered()
+
+# The node type of math nodes, assigned when the math extension is registered.
+_MATH_NODE_TYPE = lib.cmark_gfm_extensions_get_math_node_type()
+
+# Turns the TeX of a math node into HTML: `math_renderer(tex, display)`.
+MathRenderer = Callable[[str, bool], str]
 
 # Valid extension names: the GFM extensions plus multimark's TeX math extension.
 VALID_EXTENSIONS = frozenset(
@@ -75,6 +81,93 @@ def _parse_with_extensions(
     return node, parser
 
 
+def _check_math_renderer(math_renderer: MathRenderer | None, extensions: Sequence[str]) -> None:
+    """Raise if `math_renderer=` is given without the math extension, which it needs."""
+    if math_renderer is not None and "math" not in extensions:
+        raise ValueError("`math_renderer=` needs the 'math' extension in `extensions=`")
+
+
+def _math_tex(node) -> str:
+    """The TeX of a math node: the literal of its text child."""
+    child = lib.cmark_node_first_child(node)
+    if child == ffi.NULL:
+        return ""
+    literal = lib.cmark_node_get_literal(child)
+    return "" if literal == ffi.NULL else ffi.string(literal).decode("utf-8")
+
+
+def _render_math(math_renderer: MathRenderer, node) -> bytes:
+    """Call `math_renderer` on a math node and return its HTML, encoded."""
+    display = bool(lib.cmark_gfm_extensions_get_math_display(node))
+    html = math_renderer(_math_tex(node), display)
+    if not isinstance(html, str):
+        raise TypeError(f"`math_renderer` must return a str, got {type(html).__name__}")
+    return html.encode("utf-8")
+
+
+def _math_nodes(node) -> list:
+    """The math nodes in a tree, in document order, but not those in an image.
+
+    An image's description is written as plain text in its `alt` attribute, where its
+    math keeps its TeX.
+    """
+    maths = []
+    images = 0
+    it = lib.cmark_iter_new(node)
+    if it == ffi.NULL:
+        raise MemoryError("Failed to create iterator")
+    try:
+        while True:
+            ev = lib.cmark_iter_next(it)
+            if ev == lib.CMARK_EVENT_DONE:
+                break
+            cur = lib.cmark_iter_get_node(it)
+            kind = lib.cmark_node_get_type(cur)
+            if kind == lib.CMARK_NODE_IMAGE:
+                images += 1 if ev == lib.CMARK_EVENT_ENTER else -1
+            elif kind == _MATH_NODE_TYPE and ev == lib.CMARK_EVENT_ENTER and not images:
+                maths.append(cur)
+    finally:
+        lib.cmark_iter_free(it)
+    return maths
+
+
+def _render_html(node, opts: int, ext_list, math_renderer: MathRenderer | None = None) -> str:
+    """Render a tree as HTML, with `math_renderer`'s HTML in place of each math node.
+
+    Each math node is swapped for a custom inline node holding its HTML (which is written
+    as is, whatever `unsafe` is) and put back after rendering, so the tree is unchanged.
+    """
+    if math_renderer is not None and lib.cmark_node_get_type(node) == _MATH_NODE_TYPE:
+        return _render_math(math_renderer, node).decode("utf-8")
+
+    swapped = []
+    try:
+        if math_renderer is not None:
+            for math in _math_nodes(node):
+                html = _render_math(math_renderer, math)
+                custom = lib.cmark_node_new(lib.CMARK_NODE_CUSTOM_INLINE)
+                if custom == ffi.NULL:
+                    raise MemoryError("Failed to create node")
+                lib.cmark_node_set_on_enter(custom, html)
+                if not lib.cmark_node_replace(math, custom):
+                    lib.cmark_node_free(custom)
+                    raise ValueError("Failed to replace a math node with its HTML")
+                swapped.append((math, custom))
+
+        result_ptr = lib.cmark_render_html(node, opts, ext_list)
+        if result_ptr == ffi.NULL:
+            raise MemoryError("Failed to render document")
+        try:
+            return ffi.string(result_ptr).decode("utf-8")
+        finally:
+            lib.free(result_ptr)
+    finally:
+        for math, custom in reversed(swapped):
+            lib.cmark_node_replace(custom, math)
+            lib.cmark_node_free(custom)
+
+
 def markdown_to_html(
     text: str,
     *,
@@ -86,6 +179,7 @@ def markdown_to_html(
     footnotes: bool = False,
     extensions: Sequence[str] = (),
     options: int = 0,
+    math_renderer: MathRenderer | None = None,
 ) -> str:
     """Parse CommonMark/GFM and render as HTML.
 
@@ -144,6 +238,14 @@ def markdown_to_html(
         boolean parameters that are set to `True`, so you can mix both styles freely.
         Defaults to `0` (no additional flags beyond those set by keyword arguments).
 
+    math_renderer : Callable[[str, bool], str] | None
+        A function that renders TeX math to HTML, used in place of the default
+        `<span class="math ...">` markup. It's called as `math_renderer(tex, display)` for
+        each math span, with the TeX (without its dollar signs) and whether it's display
+        math (`$$...$$`), and the string it returns is written in the span's place. That
+        HTML is written as it is, even when `unsafe=False`. Needs the `"math"` extension.
+        By default, this is `None`.
+
     Keyword Arguments vs. Options Flags
     ------------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
@@ -201,7 +303,20 @@ def markdown_to_html(
         smart=True,
     )
     ```
+
+    Render TeX math with a function of your own (here, one that shows the TeX as code):
+
+    ```{python}
+    import html
+
+    markdown_to_html(
+        "Euler: $e^{i\\\\pi} + 1 = 0$",
+        extensions=["math"],
+        math_renderer=lambda tex, display: f"<code>{html.escape(tex)}</code>",
+    )
+    ```
     """
+    _check_math_renderer(math_renderer, extensions)
     opts = _build_options(options, hardbreaks, smart, normalize, sourcepos, unsafe, footnotes)
     encoded = text.encode("utf-8")
 
@@ -209,12 +324,7 @@ def markdown_to_html(
         node, parser = _parse_with_extensions(encoded, opts, extensions)
         ext_list = lib.cmark_parser_get_syntax_extensions(parser)
         try:
-            result_ptr = lib.cmark_render_html(node, opts, ext_list)
-            if result_ptr == ffi.NULL:
-                raise MemoryError("Failed to render document")
-            result = ffi.string(result_ptr).decode("utf-8")
-            lib.free(result_ptr)
-            return result
+            return _render_html(node, opts, ext_list, math_renderer)
         finally:
             lib.cmark_node_free(node)
             lib.cmark_parser_free(parser)
