@@ -3,7 +3,14 @@ from __future__ import annotations
 from typing import Sequence
 
 from multimark._binding import ffi, lib
-from multimark._cmark import _build_options, _get_extension, VALID_EXTENSIONS
+from multimark._cmark import (
+    MathRenderer,
+    VALID_EXTENSIONS,
+    _build_options,
+    _check_math_renderer,
+    _get_extension,
+    _render_html,
+)
 
 
 class Parser:
@@ -144,30 +151,31 @@ class Parser:
         self._finish()
         return Node._from_ptr(self._node, owner=self)
 
-    def render_html(self, *, sourcepos: bool = False) -> str:
+    def render_html(
+        self, *, sourcepos: bool = False, math_renderer: MathRenderer | None = None
+    ) -> str:
         """Finish parsing (if needed) and render as HTML.
 
         Parameters
         ----------
         sourcepos
             Include `data-sourcepos` attributes. Default `False`.
+        math_renderer
+            A function `math_renderer(tex, display)` that returns the HTML for each math
+            span, as in `markdown_to_html()`. Needs the `"math"` extension. Default `None`.
 
         Returns
         -------
         str
             The rendered HTML string.
         """
+        _check_math_renderer(math_renderer, self._extensions)
         self._finish()
         opts = self._opts
         if sourcepos:
             opts |= lib.CMARK_OPT_SOURCEPOS
         ext_list = lib.cmark_parser_get_syntax_extensions(self._parser)
-        result_ptr = lib.cmark_render_html(self._node, opts, ext_list)
-        if result_ptr == ffi.NULL:
-            raise MemoryError("Failed to render document")
-        result = ffi.string(result_ptr).decode("utf-8")
-        lib.free(result_ptr)
-        return result
+        return _render_html(self._node, opts, ext_list, math_renderer)
 
     def render_xml(self, *, sourcepos: bool = False) -> str:
         """Finish parsing (if needed) and render as XML.
