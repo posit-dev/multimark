@@ -1,6 +1,10 @@
 <p align="center">
-<img src="https://posit-dev.github.io/multimark/assets/logo.png" alt="multimark" width="350">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/posit-dev/multimark/main/assets/readme/hero.dark.svg">
+    <img src="https://raw.githubusercontent.com/posit-dev/multimark/main/assets/readme/hero.light.svg" width="100%" alt="The multimark wordmark drawing itself in, stroke by stroke, over the tagline 'Fast Markdown rendering for Python, powered by cmark-gfm' and its six output formats: HTML, LaTeX, man, CommonMark, XML, and plain text.">
+  </picture>
 </p>
+
 <p align="center">
 <a href="https://pypi.org/project/multimark/"><img src="https://img.shields.io/pypi/v/multimark?logo=python&logoColor=white&color=orange" alt="PyPI"></a>
 <a href="https://pypi.org/project/multimark/"><img src="https://img.shields.io/pypi/pyversions/multimark.svg" alt="Python versions"></a>
@@ -9,9 +13,23 @@
 <a href="https://github.com/posit-dev/multimark/actions/workflows/ci.yml"><img src="https://github.com/posit-dev/multimark/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 </p>
 
+<p align="center">
+  <a href="https://posit-dev.github.io/multimark/"><strong>Documentation</strong></a> ·
+  <a href="https://posit-dev.github.io/multimark/user-guide/introduction.html">User Guide</a> ·
+  <a href="https://posit-dev.github.io/multimark/reference/">API Reference</a> ·
+  <a href="https://posit-dev.github.io/multimark/#one-source-six-destinations">Try it in your browser</a>
+</p>
+
 The **multimark** package has Python bindings to [cmark-gfm](https://github.com/github/cmark-gfm), the C reference implementation of [CommonMark](https://commonmark.org/) with GitHub Flavored Markdown extensions.
 
 Renders Markdown to **HTML**, **LaTeX**, **groff man**, **XML**, **normalized CommonMark**, and **plain text**: all from a single, lightweight package.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/posit-dev/multimark/main/assets/readme/formats.dark.svg">
+    <img src="https://raw.githubusercontent.com/posit-dev/multimark/main/assets/readme/formats.light.svg" width="100%" alt="One Markdown document, with a heading, bold and italic text, a task list, and TeX math, passing through a prism and fanning out to six cards: the same document as HTML, LaTeX, groff man, normalized CommonMark, XML, and plain text, each from its own markdown_to_ function.">
+  </picture>
+</p>
 
 ## Installation
 
@@ -157,6 +175,37 @@ For plaintext, `hardbreaks=True` disables width-based wrapping. With `width=0`,
 soft line breaks are preserved; a positive width reflows them as spaces before
 wrapping. Output whitespace and trailing newlines are retained.
 
+## Parsing and the AST
+
+`parse()` hands you the tree that cmark-gfm builds, and `walk()` visits every node in it,
+entering each one in turn (and exiting each container node once it's been through its children).
+
+```python
+from multimark import parse, NodeType
+
+doc = parse("# Hello, *world*\n\nA [link](https://x.org) and `code`.")
+
+for event, node in doc.walk():
+    if event == "enter" and node.type == NodeType.LINK:
+        node.url = "https://example.org"
+
+doc.render_html()
+# '<h1>Hello, <em>world</em></h1>\n<p>A <a href="https://example.org">link</a> and <code>code</code>.</p>\n'
+```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/posit-dev/multimark/main/assets/readme/tree.dark.svg">
+    <img src="https://raw.githubusercontent.com/posit-dev/multimark/main/assets/readme/tree.light.svg" width="100%" alt="The tree parse() builds for a short document, a heading and a paragraph with text, emphasis, a link, and inline code, with each node's source position. A marker walks it node by node while a console prints walk()'s events: enter document, enter heading, and so on, through exit paragraph and exit document.">
+  </picture>
+</p>
+
+Every node knows where it came from in the source, can be changed in place (as the link's
+`url` is above) or moved, and can be rendered on its own: `doc.first_child.render_latex()`
+gives `'\\section{Hello, \\emph{world}}\n'`. The
+[Parsing and AST](https://posit-dev.github.io/multimark/user-guide/parsing-and-ast.html)
+guide has the rest.
+
 ## Why multimark?
 
 Several Python packages wrap cmark or provide CommonMark parsing. Here's how they compare:
@@ -172,6 +221,13 @@ Several Python packages wrap cmark or provide CommonMark parsing. Here's how the
 | Maintained | Active (2026) | Active (2025) | Unmaintained (2019) |
 
 multimark uses the same battle-tested C library as `cmarkgfm` but exposes all six of cmark's output formats (not just HTML). The API is designed around keyword arguments rather than opaque bitmasks, and unsafe content is blocked by default so the safe choice requires no extra configuration.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/posit-dev/multimark/main/assets/readme/race.dark.svg">
+    <img src="https://raw.githubusercontent.com/posit-dev/multimark/main/assets/readme/race.light.svg" width="100%" alt="A race to render a 4,450-byte Markdown document to HTML, slowed down 2,000 times. Mean times over 1,000 runs: multimark 98.6 µs (fastest), cmarkgfm 114.3 µs (1.2×), mistune 1.77 ms (18×), commonmark.py 3.02 ms (31×), and markdown-it-py 3.03 ms (31×).">
+  </picture>
+</p>
 
 Thanks to extension pointer caching and reduced Python-side overhead, multimark is the **fastest Python Markdown-to-HTML library**. Take a look at the [benchmarks](https://posit-dev.github.io/multimark/user-guide/performance.html) for more detail on this.
 
