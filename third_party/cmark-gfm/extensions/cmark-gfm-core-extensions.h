@@ -53,6 +53,12 @@ int cmark_gfm_extensions_set_tasklist_item_checked(cmark_node *node, bool is_che
 CMARK_GFM_EXPORT
 bool cmark_gfm_extensions_get_math_display(cmark_node *node);
 
+/** Returns the node type of math nodes, which is assigned when the math
+ * extension is registered (CMARK_NODE_NONE before then). (multimark addition.)
+ */
+CMARK_GFM_EXPORT
+cmark_node_type cmark_gfm_extensions_get_math_node_type(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -269,6 +269,10 @@ bool cmark_gfm_extensions_get_math_display(cmark_node *node) {
   return is_display(node);
 }
 
+cmark_node_type cmark_gfm_extensions_get_math_node_type(void) {
+  return CMARK_NODE_MATH;
+}
+
 static const char *get_type_string(cmark_syntax_extension *extension,
                                    cmark_node *node) {
   if (node->type == CMARK_NODE_MATH)
