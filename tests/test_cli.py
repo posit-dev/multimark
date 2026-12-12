@@ -187,3 +187,94 @@ class TestWidth:
         assert result.exit_code == 0
         content_lines = [l for l in result.output.split("\n") if "word" in l]
         assert any(len(l) > 80 for l in content_lines)
+
+
+CODE_REPLY = """\
+Install it:
+
+```bash
+pip install multimark
+```
+
+Then:
+
+> ```Python
+> print("hi")
+> ```
+
+```python
+print("bye")
+```
+"""
+
+
+@pytest.fixture
+def split_runner():
+    # A runner that keeps stderr apart (Click 8.2 always does, and dropped `mix_stderr`)
+    try:
+        return CliRunner(mix_stderr=False)
+    except TypeError:
+        return CliRunner()
+
+
+class TestExtractCode:
+    def test_all_blocks(self, runner):
+        result = runner.invoke(main, ["--extract-code"], input=CODE_REPLY)
+        assert result.exit_code == 0
+        assert result.output == 'pip install multimark\n\nprint("hi")\n\nprint("bye")\n'
+
+    def test_lang(self, runner):
+        result = runner.invoke(main, ["--extract-code", "--lang", "python"], input=CODE_REPLY)
+        assert result.exit_code == 0
+        assert result.output == 'print("hi")\n\nprint("bye")\n'
+
+    def test_lang_repeated(self, runner):
+        args = ["--extract-code", "--lang", "sh", "--lang", "bash"]
+        result = runner.invoke(main, args, input=CODE_REPLY)
+        assert result.exit_code == 0
+        assert result.output == "pip install multimark\n"
+
+    def test_file_argument_and_output(self, runner, tmp_path):
+        md_file = tmp_path / "reply.md"
+        md_file.write_text(CODE_REPLY)
+        out_file = tmp_path / "script.py"
+        args = ["--extract-code", "--lang", "python", str(md_file), "-o", str(out_file)]
+        result = runner.invoke(main, args)
+        assert result.exit_code == 0
+        assert out_file.read_text() == 'print("hi")\n\nprint("bye")\n'
+
+    def test_no_blocks_exits_1(self, runner):
+        result = runner.invoke(main, ["--extract-code", "--lang", "rust"], input=CODE_REPLY)
+        assert result.exit_code == 1
+        assert result.output == ""
+        result = runner.invoke(main, ["--extract-code"], input="No code here.\n")
+        assert result.exit_code == 1
+
+    def test_empty_block_found(self, runner):
+        result = runner.invoke(main, ["--extract-code"], input="```\n```\n")
+        assert result.exit_code == 0
+        assert result.output == ""
+
+    def test_footnotes_and_extensions(self, runner):
+        text = "a[^1]\n\n[^1]: Note:\n\n    ```py\n    fn()\n    ```\n"
+        result = runner.invoke(main, ["--extract-code", "--lang", "py", "--footnotes"], input=text)
+        assert result.output == "fn()\n"
+        text = "| a |\n|---|\n    code\n"
+        result = runner.invoke(main, ["--extract-code", "-e", "table"], input=text)
+        assert result.output == "code\n"
+
+    def test_lang_needs_extract_code(self, runner):
+        result = runner.invoke(main, ["--lang", "python"], input=CODE_REPLY)
+        assert result.exit_code == 2
+        assert "--extract-code" in result.output
+
+    def test_unclosed_block_warns(self, split_runner):
+        text = "Script:\n\n```python\nimport sys\nprint(sys.ar"
+        result = split_runner.invoke(main, ["--extract-code"], input=text)
+        assert result.exit_code == 0
+        assert result.stdout == "import sys\nprint(sys.ar\n"
+        assert "line 3 isn't closed" in result.stderr
+
+    def test_closed_blocks_dont_warn(self, split_runner):
+        result = split_runner.invoke(main, ["--extract-code"], input=CODE_REPLY)
+        assert result.stderr == ""
