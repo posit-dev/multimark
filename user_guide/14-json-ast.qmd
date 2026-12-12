@@ -1,0 +1,184 @@
+---
+title: "JSON and mdast"
+guide-section: "Advanced Usage"
+tags: [Tutorial]
+---
+
+The XML renderer writes out the whole syntax tree, but most of the code that would read it, like
+a tool in an LLM pipeline or a JavaScript front end, wants JSON. `markdown_to_json()` writes the
+tree as JSON, and `Node.to_dict()` gives it as Python dicts and lists. The tree is in the
+[mdast](https://github.com/syntax-tree/mdast) format, which remark and the rest of the
+[unified](https://unifiedjs.com) ecosystem use, so the many JavaScript tools that work on mdast
+also work on it.
+
+## Writing JSON
+
+Each node is an object with a `type`, the fields of that type, and (if it can hold other nodes)
+its `children`:
+
+```{python}
+from multimark import markdown_to_json
+
+print(markdown_to_json("# Hello, *world*!", indent=2))
+```
+
+Without `indent=`, the JSON goes on one line with no spaces, which is the way to send it. The
+function takes the same options as the renderers, `extensions=`, `footnotes=`, `smart=`,
+`url_filter=`, and `partial=` among them.
+
+## The Nodes
+
+The node types are mdast's, with the GFM, footnote, and math nodes that remark adds with
+remark-gfm and remark-math:
+
+| Type | Fields | Written as |
+|------|--------|------------|
+| `root` | `children` | The document |
+| `heading` | `depth`, `children` | `# Title` (`depth` is 1 to 6) |
+| `paragraph`, `blockquote` | `children` | A paragraph, `> quote` |
+| `list` | `ordered`, `start`, `spread`, `children` | `- a`, `1. a` (`start` is `null` for a bullet list) |
+| `listItem` | `spread`, `checked`, `children` | An item (`checked` is `null` unless it's a task) |
+| `code` | `lang`, `meta`, `value` | A code block (`lang` is the first word of the info string, and `meta` the rest) |
+| `thematicBreak` | | `---` |
+| `html` | `value` | Raw HTML, a block or a tag (only with `unsafe=True`) |
+| `text`, `inlineCode` | `value` | Text, `` `code` `` |
+| `emphasis`, `strong`, `delete` | `children` | `*em*`, `**strong**`, `~~gone~~` |
+| `break` | | A hard line break |
+| `link` | `url`, `title`, `children` | `[text](url "title")` |
+| `image` | `url`, `title`, `alt` | `![alt](url "title")` |
+| `table`, `tableRow`, `tableCell` | `align` (`table`), `children` | A GFM table (`align` has `"left"`, `"center"`, `"right"`, or `null` for each column) |
+| `footnoteReference` | `identifier`, `label` | `[^note]` |
+| `footnoteDefinition` | `identifier`, `label`, `children` | `[^note]: Text` |
+| `math`, `inlineMath` | `value`, `data` (and `meta` for `math`) | `$$` on its own, and `$x$` |
+
+A list or item is `spread` when there are blank lines between its items or blocks, which is
+what makes a list loose (the HTML renderer puts each item of a loose list in `<p>` tags):
+
+```{python}
+import json
+
+tree = json.loads(markdown_to_json("- [x] Write it\n- [ ] Ship it", extensions=["tasklist"]))
+tree["children"][0]
+```
+
+## Working with the Tree in Python
+
+`Node.to_dict()` gives the tree as dicts and lists, for a whole document or any node in it. Since
+every node with children keeps them under `"children"`, a few lines will walk the tree, here to
+collect the links:
+
+```{python}
+from multimark import parse
+
+doc = parse(
+    "Read [the guide](https://a.example/guide).\n\n"
+    "- See [the API](https://a.example/api)\n"
+    "- Or [ask](mailto:help@a.example)\n"
+)
+
+def walk(node):
+    yield node
+    for child in node.get("children", []):
+        yield from walk(child)
+
+[node["url"] for node in walk(doc.to_dict()) if node["type"] == "link"]
+```
+
+And a node's tree is the part of the document's tree that it's at the top of:
+
+```{python}
+doc.last_child.to_dict()["children"][1]
+```
+
+## Rendering in the Browser
+
+A front end that renders Markdown can be sent the tree instead of the text, and render it with
+unified. Here [remark-rehype](https://github.com/remarkjs/remark-rehype) turns it into HTML's
+tree, [rehype-katex](https://github.com/remarkjs/remark-math/tree/main/packages/rehype-katex)
+typesets its math, and rehype-stringify writes the HTML:
+
+```js
+import {unified} from "unified";
+import remarkRehype from "remark-rehype";
+import rehypeKatex from "rehype-katex";
+import rehypeStringify from "rehype-stringify";
+
+const tree = await (await fetch("/api/reply")).json();
+
+const processor = unified().use(remarkRehype).use(rehypeKatex).use(rehypeStringify);
+const html = processor.stringify(await processor.run(tree));
+```
+
+The math nodes have the `data` that remark-math gives them, so rehype-katex (or rehype-mathjax)
+finds them as it finds remark's. Turning the tree back into Markdown works in the same way, with
+remark-stringify (and remark-gfm and remark-math, for the tables, footnotes, and math).
+
+## Safety
+
+As in the renderers, raw HTML and dangerous URLs are left out by default. `html` nodes are
+dropped, and a link or image whose URL starts with `javascript:`, `vbscript:`, `file:`, or
+`data:` (except for `data:image/png`, `gif`, `jpeg`, and `webp`) gets a `url` of `""`:
+
+```{python}
+text = "Hi <b>there</b>, [click](javascript:alert(1))"
+
+print(markdown_to_json(text))
+print(markdown_to_json(text, unsafe=True))
+```
+
+This matters when the Markdown came from an LLM or a user, since the tree's URLs go into the
+page as they are. `url_filter=` decides where the links and images can point, as it does for the
+renderers (see [Security Considerations](07-security.qmd)). With `unsafe=True` and the `tagfilter` extension,
+the `html` nodes have the tags that GitHub disallows escaped, as `markdown_to_html()` has them.
+
+## Streaming
+
+With `partial=True`, the Markdown left open at the end of the text is closed before it's parsed,
+so that a reply that's still streaming in gives the tree that the finished reply will start
+with:
+
+```{python}
+print(markdown_to_json("Here's the **plan", partial=True))
+```
+
+Each new tree can be sent to the front end as the reply grows (see
+[Streaming LLM Output](11-streaming.qmd)).
+
+## Differences from remark
+
+The text is parsed by cmark-gfm, which follows the same CommonMark and GFM specs as remark's
+parser, so for nearly all Markdown the two trees are the same. These are the differences:
+
+- The nodes have no `position`.
+- cmark resolves link references as it parses, so a link or image written by reference is a
+  `link` or `image`, and there are no `definition`, `linkReference`, or `imageReference` nodes.
+- A footnote definition that nothing refers to is left out, as it is in the rendered document. A
+  footnote reference's `label` is its definition's, so `[^Note]` referring to `[^note]: ...` has
+  a `label` of `"note"`. The `identifier` is the same as remark's.
+- A footnote definition in a block quote or list item is moved to the top of the tree.
+- Every table row has a cell for each column, as a short row is filled out with empty cells.
+- A line ending in inline code is a space in its `value`, as the CommonMark spec has it.
+
+A custom node (one made with `Node.new(NodeType.CUSTOM_BLOCK)`, say) has no mdast type, so its
+children take its place. Calling `to_dict()` on a custom node, or on raw HTML that's left out,
+gives a `root` with what's left.
+
+## On the Command Line
+
+`multimark --to json` writes the JSON for a file or stdin, which pairs well with
+[jq](https://jqlang.org):
+
+```bash
+printf '# Widgets\n\nText.\n\n## Installing\n\n## Using\n' \
+  | multimark --to json \
+  | jq -c '.children[] | select(.type == "heading") | [.depth, .children[0].value]'
+```
+
+```text
+[1,"Widgets"]
+[2,"Installing"]
+[2,"Using"]
+```
+
+The `--unsafe`, `--smart`, `--hardbreaks`, `--footnotes`, and `-e` flags work as they do for the
+other formats.
