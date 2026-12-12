@@ -92,6 +92,13 @@ reference:
     contents:
       - heal
 
+  - title: Extracting Code
+    desc: Getting the code blocks out of a document
+    contents:
+      - extract_code
+      - name: CodeBlock
+        members: false
+
   - title: Utility
     desc: Package information
     contents:
@@ -127,6 +134,7 @@ nav_icons:
     Command-Line Interface: terminal
     Parsing and AST: tree-deciduous
     Streaming LLM Output: message-square-text
+    Extracting Code Blocks: braces
 
 # Tags
 # ----
