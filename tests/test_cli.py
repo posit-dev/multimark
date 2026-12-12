@@ -1,7 +1,7 @@
 import pytest
 from click.testing import CliRunner
 
-from multimark._cli import main
+from multimark._cli import RENDERERS, main
 from multimark import __version__
 
 
@@ -113,6 +113,25 @@ class TestOptions:
         result = runner.invoke(main, ["--footnotes"], input=md)
         assert result.exit_code == 0
         assert "footnote" in result.output.lower()
+
+    def test_partial(self, runner):
+        result = runner.invoke(main, ["--partial"], input="Run **`pip install multi")
+        assert result.exit_code == 0
+        assert result.output == "<p>Run <strong><code>pip install multi</code></strong></p>\n"
+
+    def test_partial_off_by_default(self, runner):
+        result = runner.invoke(main, input="Run **`pip install multi")
+        assert result.exit_code == 0
+        assert result.output == "<p>Run **`pip install multi</p>\n"
+
+    @pytest.mark.parametrize("format", list(RENDERERS))
+    def test_partial_every_format(self, runner, format):
+        md = "| Plan | Price |\n|---|---:|\n| Pro | **12"
+        result = runner.invoke(main, ["--to", format, "-e", "table", "--partial"], input=md)
+        assert result.exit_code == 0
+        expected = RENDERERS[format](md, extensions=["table"], partial=True)
+        assert expected != RENDERERS[format](md, extensions=["table"])
+        assert result.output == (expected + "\n" if format == "json" else expected)
 
 
 class TestExtensions:
