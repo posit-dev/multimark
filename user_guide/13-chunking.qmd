@@ -1,0 +1,206 @@
+---
+title: "Chunking for RAG"
+guide-section: "Advanced Usage"
+tags: [Tutorial]
+---
+
+Retrieval-augmented generation (RAG) answers a question with passages from your documents. The
+documents are split into chunks ahead of time, and the chunks that best match a question go into
+the model's prompt. A chunk does this job best when it's about one thing, holds whole paragraphs,
+code blocks, and tables, and can say where in its document it came from. `chunk_markdown()`
+splits a Markdown document that way, by parsing it.
+
+## The Problem
+
+Splitting a document every so many characters cuts paragraphs and code blocks in two. Splitting
+it at its headings is better, but finding the headings line by line goes wrong as soon as a code
+block has a comment in it:
+
+````{python}
+import re
+
+doc = """\
+# Deploying
+
+The app runs on any server with Python 3.9 or later.
+
+## Installing
+
+Install the app and a server for it:
+
+```bash
+# in a fresh virtual environment
+pip install myapp gunicorn
+```
+
+## Configuring
+
+Settings are read from `config.toml`:
+
+| Setting | Default |
+|---------|---------|
+| `port`  | `8000`  |
+| `debug` | `false` |
+
+Set `debug` to `true` only while you're developing.
+"""
+
+re.findall(r"(?m)^#{1,6} .*", doc)
+````
+
+The comment in the `bash` block is taken for a heading, so the code block is cut in two, and its
+second half goes under a heading that doesn't exist.
+
+## Using `chunk_markdown()`
+
+`chunk_markdown()` cuts the document at its headings, which it finds by parsing the text, so a
+`#` in a code block stays a comment. Each chunk records the headings that it's under:
+
+```{python}
+from multimark import chunk_markdown
+
+for chunk in chunk_markdown(doc, extensions=["table"]):
+    print(chunk.headings)
+    print(chunk.text)
+    print()
+```
+
+Each chunk is a `Chunk`, which holds:
+
+| Attribute | What it holds |
+|-----------|---------------|
+| `text` | The chunk's Markdown, as it is in the document (without the heading) |
+| `headings` | The text of the headings that the chunk is under, from the outermost one in |
+| `start_line`, `end_line` | The lines (1-based) that the chunk starts and ends on |
+| `start`, `end` | The indices in the document that `text` starts and ends at, so `doc[start:end]` is `text` |
+
+The headings aren't in `text`, since `headings` has them. A heading with nothing under it before
+the next heading (as `# Deploying` would be without its paragraph) gives no chunk, and any text
+before the first heading gets a chunk with `headings` of `()`.
+
+## Limiting the Length
+
+With `max_length=`, a section that's longer is cut between its blocks, with as many blocks in
+each chunk as will fit:
+
+```{python}
+for chunk in chunk_markdown(doc, max_length=100, extensions=["table"]):
+    print(chunk.headings, f"lines {chunk.start_line}-{chunk.end_line}", len(chunk.text))
+```
+
+A paragraph, code block, table, or HTML block is never cut. One that's longer than `max_length`
+gets a chunk to itself, and that's the only way a chunk can be longer than `max_length`. A list
+or block quote that's too long is cut between the blocks inside it: its items, and the blocks
+inside an item that's too long itself:
+
+````{python}
+steps = """\
+## Upgrading
+
+1. Stop the server.
+
+2. Upgrade the package:
+
+   ```bash
+   pip install --upgrade myapp
+   ```
+
+3. Start the server again.
+"""
+
+for chunk in chunk_markdown(steps, max_length=60):
+    print(repr(chunk.text))
+````
+
+Each chunk's text is a slice of the document, so a chunk that starts partway into a list item
+(the code block here) keeps the item's indentation.
+
+## Counting Tokens
+
+By default, `max_length` is measured with `len`, which counts characters. An embedding model's
+limit is in tokens, though, so `length=` takes a function that counts them. With
+[tiktoken](https://github.com/openai/tiktoken), say:
+
+```python
+import tiktoken
+
+encoding = tiktoken.get_encoding("cl100k_base")
+
+chunks = chunk_markdown(text, max_length=512, length=lambda text: len(encoding.encode(text)))
+```
+
+Any function that takes a `str` and returns an `int` works. It's called about once for each
+block, with the text that a chunk would hold if the block were added to it.
+
+## Giving Chunks Their Context
+
+A chunk on its own can lose what it's about. "Install the app and a server for it" doesn't say
+which app, but the headings over it do, so they can go in front of the text that's embedded:
+
+```{python}
+chunk = chunk_markdown(doc, extensions=["table"])[1]
+
+print(" > ".join(chunk.headings) + "\n\n" + chunk.text)
+```
+
+The line numbers lead back to the source, for a citation or a link to the part of the page that
+an answer came from. Put together, chunking a folder of documents for a vector store can look
+like this:
+
+```python
+from pathlib import Path
+
+records = [
+    {
+        "text": " > ".join(chunk.headings) + "\n\n" + chunk.text,
+        "source": f"{path}#L{chunk.start_line}-L{chunk.end_line}",
+    }
+    for path in Path("docs").glob("**/*.md")
+    for chunk in chunk_markdown(path.read_text(encoding="utf-8"), max_length=2000)
+]
+```
+
+## What's Left Out
+
+A few things in a document aren't worth putting in a chunk:
+
+- YAML front matter, the `---` block at the top that Quarto, Jekyll, and Hugo read. As in Pandoc,
+  it's front matter when the first line is `---`, the next line isn't blank, and a `---` or `...`
+  line closes it.
+- Thematic breaks at the start or end of a chunk. One between two blocks in the same chunk stays.
+- Pandoc attributes at the end of a heading, like `{#sec-install}`, which are left out of
+  `headings`.
+
+A heading in a block quote or list item doesn't start a chunk, as it's part of the quote or item,
+so it stays in `text`:
+
+```{python}
+page = """\
+---
+title: "Deploying"
+---
+
+## Installing {#sec-installing}
+
+Install the app.
+
+---
+
+> ## Note
+>
+> This heading is in a quote.
+"""
+
+for chunk in chunk_markdown(page):
+    print(chunk.headings, f"line {chunk.start_line}")
+    print(chunk.text)
+```
+
+## Extensions and Footnotes
+
+The text is parsed with no extensions by default, and `extensions=` takes the ones that the
+document is written for. They can change what the blocks are (without `table`, for one, a table
+is read as a paragraph), so it's best to pass the ones that the document is rendered with.
+
+Footnote definitions are found with `footnotes=True`. Each one goes in the chunk for the part of
+the document that it's written in, though a renderer moves them all to the end.
