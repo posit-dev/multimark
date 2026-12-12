@@ -62,6 +62,14 @@ class TestOutputFormats:
         assert result.exit_code == 0
         assert result.output == "Title\n"
 
+    def test_json(self, runner):
+        result = runner.invoke(main, ["--to", "json"], input="# Title\n")
+        assert result.exit_code == 0
+        assert result.output == (
+            '{"type":"root","children":[{"type":"heading","depth":1,'
+            '"children":[{"type":"text","value":"Title"}]}]}\n'
+        )
+
 
 class TestOptions:
     def test_smart(self, runner):
