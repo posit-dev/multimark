@@ -1,0 +1,161 @@
+---
+title: "Extracting Tables"
+guide-section: "Advanced Usage"
+tags: [Tutorial, Tables]
+---
+
+When an LLM compares things, it tends to do it in a table: plans and their prices, libraries and
+their licenses, the results of a few runs. `extract_tables()` gets the tables out of a reply by
+parsing it with the GFM table extension, so it finds the tables that a renderer would show, and
+gives each one's cells as text. From there, a table can be CSV, a polars or pandas DataFrame, or a
+[Great Tables](https://posit-dev.github.io/great-tables/) table.
+
+## Finding the Tables
+
+`extract_tables()` returns a `Table` for each table in the text, in order:
+
+```{python}
+from multimark import extract_tables
+
+reply = """\
+Here's how the plans compare:
+
+| Plan     | Price | Storage | Support        |
+|:---------|------:|--------:|:---------------|
+| Free     |     0 |    5 GB | Forum          |
+| **Pro**  |    12 |  100 GB | Email          |
+| *Team*   |    30 |    1 TB | Email \\| Chat  |
+
+Prices are per month.
+"""
+
+table = extract_tables(reply)[0]
+table
+```
+
+Each `Table` holds:
+
+| Attribute | What it holds |
+|-----------|---------------|
+| `header` | The text of the cells in the header row, which name the columns |
+| `rows` | The text of the cells in the rows under it, with a cell for each column in every row |
+| `align` | Each column's alignment: `"left"`, `"center"`, `"right"`, or `None` |
+| `markdown` | The table as Markdown, standing on its own |
+| `start_line`, `end_line` | The lines (1-based) of the header row and the last row |
+
+Since the text is parsed, a table is found wherever GFM puts one: in block quotes and list items,
+right under a paragraph (with no blank line between them), and without the pipes at the ends of
+its rows. A `\|` is a pipe in a cell, as in the last row above, rather than the end of the cell.
+Tables in footnote definitions are found with `footnotes=True`.
+
+```{python}
+text = """\
+1. The results so far:
+
+   > Run | Loss
+   > ----|-----:
+   > 1   | 0.42
+   > 2   | 0.31
+"""
+
+table = extract_tables(text)[0]
+table.header, table.rows, table.start_line
+```
+
+## The Text of a Cell
+
+A cell's text is what it reads as, without its formatting. `**Pro**` is `Pro`, a link is its
+text, an image is its alt text, and inline code and math are their code and TeX. A `<br>` is a
+line break, since it's how a table cell gets one:
+
+```{python}
+text = """\
+| Library        | Docs                                              | Notes            |
+|----------------|---------------------------------------------------|------------------|
+| **multimark**  | [the guide](https://posit-dev.github.io/multimark) | Fast<br>and safe |
+| `commonmark`   | ![none yet](none.png)                             | Pure Python      |
+"""
+
+extract_tables(text)[0].rows
+```
+
+Other HTML tags are left out (the text between them isn't), and so are footnote references,
+since the notes aren't in the table. The text is parsed with the table extension and no others by
+default, and `extensions=` takes the ones that it's rendered with: with `"strikethrough"`,
+`~~$10~~ $8` is `$10 $8`, as its text is struck through rather than written with tildes.
+
+## The Table's Markdown
+
+`markdown` is the table as cmark writes it out, with the formatting of its cells, but not the `>`
+markers or the indentation of a table in a block quote or list item. So it stands on its own, to
+be rendered or put in another document:
+
+```{python}
+print(extract_tables(reply)[0].markdown)
+```
+
+## DataFrames
+
+`to_polars()` and `to_pandas()` make the table a DataFrame. The table is read with the library's
+`read_csv()`, so each column gets the type that it finds for it, and an empty cell is a missing
+value:
+
+```{python}
+table = extract_tables(reply)[0]
+table.to_polars()
+```
+
+Their arguments go to `read_csv()`, to choose a column's type, say:
+
+```{python}
+import polars as pl
+
+table.to_polars(schema_overrides={"Price": pl.Float64})
+```
+
+`pandas.read_csv()` also reads cells like `N/A` and `null` as missing values, which
+`to_pandas(keep_default_na=False)` stops. polars and pandas aren't dependencies of multimark, so
+install the one you use. Without either, `to_csv()` gives the table as CSV, and the rows make
+records for JSON in one line:
+
+```{python}
+[dict(zip(table.header, row)) for row in table.rows]
+```
+
+## Great Tables
+
+`to_gt()` makes a Great Tables table that keeps the look of the Markdown table: each column's
+alignment, the formatting of the cells and column labels, line breaks written as `<br>`, and
+empty cells, which are left empty. The data is the table's DataFrame (from polars, or from pandas
+if polars isn't installed), so the cells keep their values, and GT's methods work on them as on
+any table:
+
+```{python}
+(
+    table.to_gt()
+    .tab_header(title="Plans", subtitle="Per month")
+    .fmt_currency(columns="Price", decimals=0)
+)
+```
+
+The arguments of `to_gt()` go to `GT()`, as in `to_gt(rowname_col="Plan")`. A formatting method
+used on a cell afterward, like `fmt_currency()` above, takes the place of the cell's Markdown
+formatting.
+
+The formatting is written as HTML by multimark, for GT's HTML output. As in `markdown_to_html()`,
+raw HTML (except `<br>`) and dangerous URLs are left out unless `unsafe=True`, and the text of the
+other cells is escaped. That matters when the table came from an LLM or a user, since the HTML
+goes into the page:
+
+```{python}
+import re
+
+text = """\
+| Name | Site |
+|------|------|
+| <img src=x onerror=alert(1)>Mallory | [home](javascript:alert(1)) |
+"""
+
+html = extract_tables(text)[0].to_gt().as_raw_html()
+re.findall(r"<td[^>]*>(.*?)</td>", html)
+```
