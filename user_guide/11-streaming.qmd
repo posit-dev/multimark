@@ -162,6 +162,10 @@ During streaming, the healed render holds back the asterisk, since it may be abo
 emphasis. The final render shows it. So render the finished text without `partial=True`. That last
 render is also the exact output that the same text gets anywhere else.
 
+The exception is a reply that never finished, because it was stopped partway or hit the model's
+token limit. It ends wherever it was cut off, so it renders better healed, with `partial=True` (or
+`--partial` on the [command line](06-cli.qmd#rendering-options)).
+
 ## Healing Without Rendering
 
 Use `heal()` itself when something other than a multimark renderer will display the text. For
