@@ -108,6 +108,7 @@ cmark_delim_type cmark_node_get_list_delim(cmark_node *node);
 int cmark_node_get_list_start(cmark_node *node);
 int cmark_node_get_list_tight(cmark_node *node);
 const char *cmark_node_get_fence_info(cmark_node *node);
+int cmark_node_get_fenced(cmark_node *node, int *length, int *offset, char *character);
 const char *cmark_node_get_url(cmark_node *node);
 const char *cmark_node_get_title(cmark_node *node);
 int cmark_node_get_start_line(cmark_node *node);

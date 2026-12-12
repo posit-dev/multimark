@@ -124,6 +124,39 @@ echo '<div>raw</div>' | multimark --unsafe
 <div>raw</div>
 ```
 
+## Extracting Code
+
+With `--extract-code`, multimark writes the code from the code blocks instead of rendering the
+Markdown. It's a dependable way to take the code out of an LLM's reply, since the blocks are
+found by parsing the text (so a block in a list item comes back without its indentation, and a
+four-backtick fence can hold a three-backtick one). Here, `reply.md` holds a `bash` block and a
+`python` block:
+
+```bash
+multimark --extract-code reply.md
+```
+
+```text
+pip install multimark
+
+from multimark import markdown_to_html
+
+print(markdown_to_html("**Hello**"))
+```
+
+There's a blank line between blocks. Add `--lang` to get only the blocks in a language (it can
+be repeated, as in `--lang python --lang py`):
+
+```bash
+multimark --extract-code --lang python reply.md > script.py
+```
+
+If no block is found, nothing is written and the exit status is 1. A block that isn't closed
+(the end of a reply that was cut off, say) is still written, with a warning on stderr. `-e` and
+`--footnotes` apply to the parse, and the rendering options don't apply. The
+[Extracting Code Blocks](12-extracting-code.qmd) guide covers `extract_code()`, the Python
+function behind it.
+
 ## Reading from stdin
 
 When no file argument is provided, multimark reads from stdin. This makes it easy to
@@ -157,7 +190,8 @@ Usage: multimark [OPTIONS] [FILE]
   Convert CommonMark/GFM Markdown to various output formats.
 
   Reads Markdown from FILE (or stdin if omitted) and writes the converted
-  output to stdout or the file specified by --output.
+  output to stdout or the file specified by --output. With --extract-code, it
+  writes the code from the Markdown's code blocks instead.
 
 Options:
   -t, --to [html|latex|man|commonmark|xml|plaintext]
@@ -173,6 +207,11 @@ Options:
   --footnotes                     Enable footnote parsing.
   --width INTEGER                 Wrap output at this column width
                                   (latex/man/commonmark/plaintext only).
+  --extract-code                  Write the code in the code blocks instead of
+                                  rendering (blank lines between blocks).
+                                  Exits with status 1 if there aren't any.
+  --lang LANG                     With --extract-code, only take the blocks in
+                                  this language (repeatable).
   --version                       Show the version and exit.
   --help                          Show this message and exit.
 ```

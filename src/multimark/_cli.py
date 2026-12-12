@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import click
 
 from multimark import (
@@ -10,6 +12,7 @@ from multimark import (
     markdown_to_commonmark,
     markdown_to_xml,
     markdown_to_plaintext,
+    extract_code,
     VALID_EXTENSIONS,
 )
 
@@ -59,6 +62,20 @@ RENDERERS = {
     default=0,
     help="Wrap output at this column width (latex/man/commonmark/plaintext only).",
 )
+@click.option(
+    "--extract-code",
+    "extract",
+    is_flag=True,
+    help="Write the code in the code blocks instead of rendering (blank lines between "
+    "blocks). Exits with status 1 if there aren't any.",
+)
+@click.option(
+    "--lang",
+    "langs",
+    multiple=True,
+    metavar="LANG",
+    help="With --extract-code, only take the blocks in this language (repeatable).",
+)
 @click.version_option(__version__, prog_name="multimark")
 def main(
     file,
@@ -71,13 +88,33 @@ def main(
     sourcepos: bool,
     footnotes: bool,
     width: int,
+    extract: bool,
+    langs: tuple[str, ...],
 ) -> None:
     """Convert CommonMark/GFM Markdown to various output formats.
 
     Reads Markdown from FILE (or stdin if omitted) and writes the converted
-    output to stdout or the file specified by --output.
+    output to stdout or the file specified by --output. With --extract-code,
+    it writes the code from the Markdown's code blocks instead.
     """
+    if langs and not extract:
+        raise click.UsageError("--lang only works with --extract-code")
+
     text = file.read()
+
+    if extract:
+        blocks = extract_code(text, langs or None, extensions=list(extensions), footnotes=footnotes)
+        output.write("\n".join(block.code for block in blocks if block.code))
+        for block in blocks:
+            if not block.closed:
+                click.echo(
+                    f"Warning: the code block on line {block.start_line} isn't closed "
+                    "(the text may have been cut off)",
+                    err=True,
+                )
+        if not blocks:
+            sys.exit(1)
+        return
 
     renderer = RENDERERS[format]
     kwargs: dict = dict(
