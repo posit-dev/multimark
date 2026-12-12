@@ -42,6 +42,10 @@ void free(void *ptr);
 int mm_render_html_batch(const char **inputs, size_t *lens, size_t n,
                          int options, char **outputs);
 
+/* Whether a block's last line was blank, as cmark recorded it while parsing (it's how
+   cmark decides whether a list is tight). Also defined in the set_source body. */
+int mm_node_last_line_blank(cmark_node *node);
+
 /* Tree traversal */
 cmark_node *cmark_node_next(cmark_node *node);
 cmark_node *cmark_node_previous(cmark_node *node);
@@ -117,6 +121,11 @@ int cmark_node_get_end_line(cmark_node *node);
 int cmark_node_get_end_column(cmark_node *node);
 _Bool cmark_gfm_extensions_get_math_display(cmark_node *node);
 cmark_node_type cmark_gfm_extensions_get_math_node_type(void);
+uint16_t cmark_gfm_extensions_get_table_columns(cmark_node *node);
+uint8_t *cmark_gfm_extensions_get_table_alignments(cmark_node *node);
+int cmark_gfm_extensions_get_table_row_is_header(cmark_node *node);
+_Bool cmark_gfm_extensions_get_tasklist_item_checked(cmark_node *node);
+cmark_node *cmark_node_parent_footnote_def(cmark_node *node);
 
 /* Node creation and mutation */
 cmark_node *cmark_node_new(cmark_node_type type);
