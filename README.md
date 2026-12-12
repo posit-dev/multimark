@@ -256,6 +256,36 @@ the function that measures a chunk, like a token count from your model's tokeniz
 from. The [Chunking for RAG](https://posit-dev.github.io/multimark/user-guide/chunking.html)
 guide has the details.
 
+## Extracting Tables
+
+`extract_tables()` gets the GFM tables out of a document, such as an LLM's reply, with each
+cell's text, without its formatting. Since the tables are found by parsing, so are the ones in
+block quotes and list items, and a `\|` in a cell stays in the cell:
+
+```python
+from multimark import extract_tables
+
+reply = """\
+The two plans compare like this:
+
+| Plan    | Price | Storage |
+|:--------|------:|--------:|
+| Free    |     0 |    5 GB |
+| **Pro** |    12 |  100 GB |
+"""
+
+table = extract_tables(reply)[0]
+table.header, table.rows
+# (('Plan', 'Price', 'Storage'), (('Free', '0', '5 GB'), ('Pro', '12', '100 GB')))
+```
+
+`table.to_polars()` and `table.to_pandas()` make it a DataFrame, whose `Price` column holds
+numbers, and `table.to_gt()` makes it a [Great Tables](https://posit-dev.github.io/great-tables/)
+table that keeps the columns' alignment and the cells' formatting, ready for GT's methods, like
+`.fmt_currency(columns="Price")`. The
+[Extracting Tables](https://posit-dev.github.io/multimark/user-guide/extracting-tables.html)
+guide has the details.
+
 ## All Renderer Parameters
 
 Every renderer accepts:
