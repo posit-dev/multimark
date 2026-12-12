@@ -153,6 +153,15 @@ markdown_to_html("$x^2$", extensions=["math"], math_renderer=lambda tex, display
 LaTeX output uses `\(...\)` and `\[...\]`; the CommonMark, man, and plaintext renderers
 keep the dollar delimiters.
 
+## Markdown in LLM Apps
+
+An LLM app handles Markdown at both ends: the documents it gives a model are often written in it,
+and the model's replies nearly always are. multimark has tools for both, from chunking documents
+for retrieval to showing a reply as it streams, keeping it safe, and taking its code and tables
+out of it. The next four sections show a few, and the
+[Markdown in LLM Apps](https://posit-dev.github.io/multimark/user-guide/llm-apps.html) guide goes
+through them all.
+
 ## Streaming LLM Output
 
 An LLM's reply arrives a piece at a time, and rendering the text so far shows its unfinished end
