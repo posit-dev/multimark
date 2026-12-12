@@ -87,6 +87,11 @@ reference:
       - ListType
       - DelimType
 
+  - title: Streaming
+    desc: Rendering Markdown that's still being written
+    contents:
+      - heal
+
   - title: Utility
     desc: Package information
     contents:
@@ -121,6 +126,7 @@ nav_icons:
     Performance: zap
     Command-Line Interface: terminal
     Parsing and AST: tree-deciduous
+    Streaming LLM Output: message-square-text
 
 # Tags
 # ----
@@ -139,6 +145,7 @@ tags:
     Options: toggle-left
     Security: shield
     Performance: zap
+    Streaming: activity
 
 # CLI Documentation
 # -----------------

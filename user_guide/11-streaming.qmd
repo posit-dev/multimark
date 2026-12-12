@@ -1,0 +1,189 @@
+---
+title: "Streaming LLM Output"
+guide-section: "Advanced Usage"
+tags: [Tutorial, HTML, Streaming]
+---
+
+An LLM's reply arrives a few tokens at a time, and a chat interface shows it as it comes in by
+rendering the Markdown received so far after each chunk. Those partial documents are cut off at
+arbitrary points, and a cut-off document renders badly. Until the closing `**` arrives, a bold
+phrase shows with its asterisks. A link is plain text until its `)` arrives. An opening code fence
+turns everything after it into code, and a table is a run of pipes until its delimiter row comes
+in. Each of these flickers into its proper form a moment later, over and over as the reply
+streams.
+
+multimark can _heal_ a partial document. It closes whatever is left open at its end (or holds back
+what can't be shown yet), so each render looks the way the finished document will.
+
+## The Problem
+
+Here's a reply rendered at three points while it streams in:
+
+```{python}
+from multimark import markdown_to_html
+
+reply = "Install it with `pip install multimark`, then call **`markdown_to_html()`** on the text."
+
+for end in (30, 58, 70):
+    print(markdown_to_html(reply[:end]), end="")
+```
+
+The first render shows a stray backtick, and the other two show the asterisks and backtick that
+open a bold bit of code that isn't finished yet. Once the text is complete, all of it renders
+properly. Until then, the markup flashes up as text.
+
+## Rendering with `partial=True`
+
+Every renderer takes `partial=True`, which heals the text before rendering it:
+
+```{python}
+for end in (30, 58, 70):
+    print(markdown_to_html(reply[:end], partial=True), end="")
+```
+
+Now the inline code and the bold phrase show as they will in the finished reply, while their text
+is still arriving.
+
+## What Gets Healed
+
+The `heal()` function does the healing on its own, returning Markdown rather than a render. It's
+the clearest way to see what's changed:
+
+```{python}
+from multimark import heal
+
+examples = [
+    "Some **bold and *italic",
+    "Run `pip install mult",
+    "Read [the docs](https://posit-dev.git",
+    "An image: ![a chart](https://example.com/ch",
+    "A list:\n\n- First\n- ",
+    "```python\nprint('hi')\n``",
+    "| Name | Score |\n|--",
+    "~~struck",
+    "$$\\frac{a}{b",
+]
+
+for text in examples:
+    print(repr(text), "→", repr(heal(text, extensions=["table", "strikethrough", "math"])))
+```
+
+Only the block being written (the last one) is changed, and only at its end:
+
+- emphasis, strong emphasis, and `~~strikethrough~~` get their closing delimiters, as do inline code
+  and `$$` display math;
+- a link whose destination is still arriving is closed with an empty one, so its text shows as a
+  link straight away;
+- an image or footnote reference is held back until it's complete, since there's nothing to show
+  for it yet;
+- a table's header row gets a delimiter row, so the table shows from its first line;
+- a last line holding only block markers (`-`, `>`, `#`, `1.`) is held back, so it doesn't flash up
+  as an empty bullet or turn the line above into a heading;
+- a partly typed closing fence is dropped, so it doesn't show up in the code block.
+
+The healing follows cmark-gfm's own rules for where emphasis and code spans begin and end. That's
+why an asterisk that can't open emphasis is left alone:
+
+```{python}
+heal("The answer is 2*3")
+```
+
+A lone `$` is also left alone (even with the `math` extension), since it's more often a price than
+the start of inline math.
+
+## A Streaming Loop
+
+In an application, the loop adds each chunk to the reply so far and renders all of it with
+`partial=True`. Once the reply is complete, it renders the text one last time without
+`partial=True`:
+
+```{python}
+EXTENSIONS = ["table", "strikethrough", "autolink", "tasklist"]
+
+
+def render_stream(chunks):
+    """Yield the HTML for a reply after each chunk of it arrives, then the final HTML."""
+    reply = ""
+    for chunk in chunks:
+        reply += chunk
+        yield markdown_to_html(reply, extensions=EXTENSIONS, partial=True)
+    yield markdown_to_html(reply, extensions=EXTENSIONS)
+
+
+reply = """\
+Here's the plan:
+
+| Step | Command |
+|------|---------|
+| Install | `pip install multimark` |
+| Render | `markdown_to_html(text)` |
+
+That's **all** there is to it.
+"""
+
+# Chunks of 12 characters stand in for the tokens of a real reply
+chunks = [reply[i : i + 12] for i in range(0, len(reply), 12)]
+
+renders = list(render_stream(chunks))
+print(renders[8])
+```
+
+That's the ninth render, made while the table's second row was arriving. The half-written row
+already shows as a row of the table, with its inline code closed. (The table showed from the
+second render on, while its header row was still arriving.)
+
+The chunks can come from any source. With an LLM client library, it's the text of each event in
+the response stream:
+
+```{python}
+#| eval: false
+reply = ""
+for chunk in stream:  # the text deltas from your LLM client
+    reply += chunk
+    show(markdown_to_html(reply, extensions=EXTENSIONS, partial=True))
+
+show(markdown_to_html(reply, extensions=EXTENSIONS))
+```
+
+## The Final Render
+
+Healing is meant for the renders made while the text is still arriving. It assumes that whatever's
+open at the end will be closed shortly. Once the text is complete, that assumption is wrong. Markup
+that's still open at the end of a finished document is meant to be shown as it is:
+
+```{python}
+done = "Match any file with *"
+
+print(markdown_to_html(done, partial=True), end="")
+print(markdown_to_html(done), end="")
+```
+
+During streaming, the healed render holds back the asterisk, since it may be about to open
+emphasis. The final render shows it. So render the finished text without `partial=True`. That last
+render is also the exact output that the same text gets anywhere else.
+
+## Healing Without Rendering
+
+Use `heal()` itself when something other than a multimark renderer will display the text. For
+example, a browser-side Markdown renderer might take healed Markdown sent to it as the reply
+streams. Or `parse()` might take it, to work with the tree of a partial reply. Pass `heal()` the
+same extensions (and `footnotes=`) that the text will be rendered with. The extensions tell it what
+to heal (`"strikethrough"` for `~~`, `"math"` for `$$`, and `"table"` for tables), and they're used
+in the parse that finds the block being written. (`partial=True` passes along the renderer's own
+extensions and footnote setting.)
+
+```{python}
+from multimark import parse
+
+tree = parse(heal("See **the [docs](https://posit-dev.gi"))
+[node.type_string for event, node in tree.walk() if event == "enter"]
+```
+
+The bold phrase and the link are already in the tree, though the link's destination hasn't
+arrived.
+
+## Cost
+
+Healing parses the text to find the block being written, then rescans that block's inline
+content. That takes one to a few times as long as rendering the text. For a reply of a few
+kilobytes, it's tens of microseconds for each chunk.

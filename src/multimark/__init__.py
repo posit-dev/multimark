@@ -19,6 +19,7 @@ from multimark._cmark import (
 from multimark._parser import Parser
 from multimark._batch import markdown_to_html_batch
 from multimark._node import Node, NodeType, ListType, DelimType, parse
+from multimark._heal import heal
 from multimark._binding import lib
 
 
@@ -98,6 +99,7 @@ __all__ = [
     "NodeType",
     "ListType",
     "DelimType",
+    "heal",
     "VALID_EXTENSIONS",
     "__version__",
 ]
