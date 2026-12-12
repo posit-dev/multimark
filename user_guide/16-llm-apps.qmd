@@ -232,7 +232,8 @@ await micropip.install("multimark")
 
 The `multimark` command takes a reply on stdin, which suits a shell pipeline with an LLM command
 line tool like [llm](https://llm.datasette.io). `--extract-code` writes the code from a reply's
-code blocks, and `--to plaintext` and `--to json` write its text and tree:
+code blocks, `--to plaintext` and `--to json` write its text and tree, and `--partial` renders a
+reply that was cut off:
 
 ```bash
 llm "Write a Python script that counts the words in a file" \
