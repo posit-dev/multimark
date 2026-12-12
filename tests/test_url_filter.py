@@ -7,6 +7,7 @@ from multimark import (
     markdown_to_commonmark,
     markdown_to_xml,
     markdown_to_plaintext,
+    markdown_to_json,
 )
 
 ALL_RENDERERS = [
@@ -16,6 +17,7 @@ ALL_RENDERERS = [
     markdown_to_commonmark,
     markdown_to_xml,
     markdown_to_plaintext,
+    markdown_to_json,
 ]
 
 SAMPLE = """\
