@@ -27,7 +27,7 @@ multimark README.md
 ## Choosing an Output Format
 
 Use the `-t` / `--to` flag to select the output format. The available formats are
-`html` (the default), `latex`, `man`, `commonmark`, `xml`, and `plaintext`.
+`html` (the default), `latex`, `man`, `commonmark`, `xml`, `plaintext`, and `json`.
 
 ```bash
 echo '**bold** and *italic*' | multimark --to plaintext
@@ -63,6 +63,17 @@ echo '**bold** and *italic*' | multimark --to xml
     </emph>
   </paragraph>
 </document>
+```
+
+`json` writes the same tree as JSON, on one line, in the mdast format that remark uses (see
+[JSON and mdast](14-json-ast.qmd)):
+
+```bash
+echo '**bold** and *italic*' | multimark --to json
+```
+
+```json
+{"type":"root","children":[{"type":"paragraph","children":[{"type":"strong","children":[{"type":"text","value":"bold"}]},{"type":"text","value":" and "},{"type":"emphasis","children":[{"type":"text","value":"italic"}]}]}]}
 ```
 
 ## Writing to a File
@@ -190,11 +201,12 @@ Usage: multimark [OPTIONS] [FILE]
   Convert CommonMark/GFM Markdown to various output formats.
 
   Reads Markdown from FILE (or stdin if omitted) and writes the converted
-  output to stdout or the file specified by --output. With --extract-code, it
-  writes the code from the Markdown's code blocks instead.
+  output to stdout or the file specified by --output. With --to json, it
+  writes the syntax tree as JSON, in the mdast format of remark. With
+  --extract-code, it writes the code from the Markdown's code blocks instead.
 
 Options:
-  -t, --to [html|latex|man|commonmark|xml|plaintext]
+  -t, --to [html|latex|man|commonmark|xml|plaintext|json]
                                   Output format.
   -o, --output FILENAME           Output file (stdout if omitted).
   -e, --extension [autolink|math|strikethrough|table|tagfilter|tasklist]
