@@ -43,9 +43,10 @@ Every renderer accepts these boolean keywords (all default to `False`):
 |---------|--------|
 | `hardbreaks` | Render soft line breaks as `<br />` (HTML) or equivalent |
 | `smart` | Convert ASCII quotes and dashes to typographic characters |
-| `normalize` | Consolidate adjacent text nodes in the AST |
+| `normalize` | None, kept for compatibility (cmark-gfm always merges adjacent text nodes) |
 | `unsafe` | Allow raw HTML and dangerous URLs to pass through |
 | `footnotes` | Enable footnote syntax (`[^label]`) |
+| `partial` | Close what a partial document leaves open, for streaming (see [Streaming LLM Output](11-streaming.qmd)) |
 
 Additionally, `markdown_to_html` and `markdown_to_xml` accept `sourcepos` (include
 source position data in the output), while `markdown_to_latex`, `markdown_to_man`,
@@ -83,7 +84,7 @@ argument equivalent.
 | `HARDBREAKS` | `hardbreaks=True` | Render soft breaks as hard breaks |
 | `UNSAFE` | `unsafe=True` | Allow raw HTML passthrough |
 | `NOBREAKS` | (none) | Render soft breaks as spaces |
-| `NORMALIZE` | `normalize=True` | Consolidate adjacent text nodes |
+| `NORMALIZE` | `normalize=True` | None (cmark-gfm always merges adjacent text nodes) |
 | `VALIDATE_UTF8` | (none) | Replace invalid UTF-8 sequences |
 | `SMART` | `smart=True` | Typographic quote/dash conversion |
 | `GITHUB_PRE_LANG` | (none) | Use `lang` attribute on `<pre>` instead of `class` on `<code>` |
