@@ -40,7 +40,7 @@ jobs:
       - name: Install package and test dependencies
         run: |
           pip install -e ".[dev]" || pip install -e .
-          pip install pytest
+          pip install pytest polars pandas great_tables
 
       - name: Run tests
         run: pytest tests/ -v
