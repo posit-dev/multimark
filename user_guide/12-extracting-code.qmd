@@ -1,0 +1,179 @@
+---
+title: "Extracting Code Blocks"
+guide-section: "Advanced Usage"
+tags: [Tutorial, CLI]
+---
+
+An LLM's reply often holds code that a program needs to do something with: a script to run, a
+command to show in a terminal, a file to save. Getting that code out with a regular expression
+works until a reply does something ordinary that the expression didn't expect.
+`extract_code()` finds the code blocks the way a renderer does, by parsing the text, so it finds
+the same blocks that would show up in the rendered reply.
+
+## The Problem
+
+Here's a reply with two code blocks. One is a Markdown file that holds a code block of its own
+(so its fence has four backticks), and the other sits in a list item:
+
+`````{python}
+import re
+
+reply = """\
+Save this as `README.md`:
+
+````markdown
+# Demo
+
+```python
+print("hi")
+```
+````
+
+Then:
+
+1. Install it:
+
+   ```bash
+   pip install demo
+   ```
+"""
+
+re.findall(r"```(\w*)\n(.*?)```", reply, re.DOTALL)
+`````
+
+The expression finds three blocks, and gets all three wrong. The Markdown file is cut off where
+its inner block starts, the end of the inner block is taken for an empty block, and the `bash`
+block keeps the list item's indentation. Each of these can be patched, but block quotes, `~~~`
+fences, and indented code blocks are waiting after them.
+
+## Using `extract_code()`
+
+`extract_code()` returns a `CodeBlock` for each code block in the text, in order:
+
+```{python}
+from multimark import extract_code
+
+for block in extract_code(reply):
+    print(f"{block.lang} (lines {block.start_line}-{block.end_line}):")
+    print(block.code)
+```
+
+The Markdown file comes back whole, and the `bash` block comes back without its indentation.
+Each `CodeBlock` holds:
+
+| Attribute | What it holds |
+|-----------|---------------|
+| `code` | The code, without its fences or the indentation and `>` markers around it |
+| `lang` | The language that the info string names (`""` if it doesn't name one) |
+| `info` | The whole info string after the opening fence |
+| `start_line`, `end_line` | The lines (1-based) that the block starts and ends on, fences included |
+| `fenced` | Whether it's a fenced code block, rather than an indented one |
+| `closed` | Whether the block's closing fence was found |
+
+## Choosing a Language
+
+Pass `lang=` to get only the blocks in a language. Languages are compared without regard to
+case, and a list of names takes in other names for the same language:
+
+````{python}
+reply = """\
+```python
+print("one")
+```
+
+```Python
+print("two")
+```
+
+```py
+print("three")
+```
+
+```sh
+echo "four"
+```
+"""
+
+print([block.code for block in extract_code(reply, lang="python")])
+print([block.code for block in extract_code(reply, lang=["python", "py"])])
+````
+
+The language is the first word of the info string, so ```` ```python title="main.py" ```` is
+Python too. A first word in braces is read the way Quarto, R Markdown, and Pandoc read it, so
+`{python}`, `{r, echo=FALSE}`, and `{.python .numberLines}` name `python`, `r`, and `python`. To
+get the blocks that don't name a language (indented code blocks among them), pass `lang=""`.
+
+## Where Code Blocks Are Found
+
+Since the text is parsed, a code block is found wherever CommonMark puts one: in block quotes
+and list items (nested in each other, too), behind `~~~` fences, and indented by four spaces.
+Code in raw HTML isn't found, as it isn't part of the Markdown:
+
+```{python}
+text = """\
+> - A quoted list item:
+>
+>   ~~~
+>   inside
+>   ~~~
+
+<pre>
+not Markdown
+</pre>
+
+    indented
+"""
+
+[(block.code, block.fenced) for block in extract_code(text)]
+```
+
+Code blocks in footnote definitions are found with `footnotes=True`. The text is parsed with no
+extensions by default, and `extensions=` takes the ones that it's rendered with. (They seldom
+make a difference, but a table, for one, changes where the paragraph after it ends.)
+
+## Replies That Were Cut Off
+
+A reply that hit a token limit, or a stream that broke, can end partway through a code block.
+CommonMark lets a code block with no closing fence run to the end of the document, so the block
+is still found, with the code that's there. Its `closed` is `False`:
+
+````{python}
+reply = """\
+Here's the script:
+
+```python
+import sys
+
+for arg in sys.ar"""
+
+block = extract_code(reply)[0]
+print(block.closed)
+print(block.code)
+````
+
+A program that runs or saves a model's code should check `closed` first, since a block that
+isn't closed may be missing its end. The same goes for a reply that's still streaming in: the
+block being written isn't closed until its closing fence arrives.
+
+## From the Command Line
+
+The `multimark` command gets the code out with `--extract-code`. It writes the code of each
+block, with a blank line between blocks, and `--lang` (repeatable) picks the blocks in a
+language. With a command that prints a model's reply, the code can go straight to a file:
+
+```bash
+llm "Write a Python script that counts the words in a file" \
+  | multimark --extract-code --lang python > count_words.py
+```
+
+If no block is found, the command writes nothing and exits with status 1, so a script can tell
+that there was no code to use:
+
+```bash
+if multimark --extract-code --lang python reply.md > script.py; then
+    python script.py
+fi
+```
+
+A block that isn't closed is still written, with a warning on stderr. The
+[Command-Line Interface](06-cli.qmd#extracting-code) guide has the rest of the command's options.
