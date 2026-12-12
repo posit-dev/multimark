@@ -168,6 +168,18 @@ markdown_to_html("**Step 1:** run `pip install multi", partial=True)
 The [Streaming LLM Output](https://posit-dev.github.io/multimark/user-guide/streaming.html) guide
 has the details.
 
+A reply can't always be trusted, either. A prompt injection can get a model to write an image
+whose URL carries data from the conversation, and the browser sends it to that URL's server as
+soon as the reply is shown. `url_filter=` decides where each link and image may point:
+
+```python
+# Keep links, but drop images (keeping their descriptions as text)
+markdown_to_html(reply, url_filter=lambda url, image: None if image else url)
+```
+
+The [Security Considerations](https://posit-dev.github.io/multimark/user-guide/security.html)
+guide shows how to allow only trusted hosts.
+
 ## All Renderer Parameters
 
 Every renderer accepts:
@@ -180,6 +192,7 @@ Every renderer accepts:
 - **`unsafe`**: allow raw HTML (no effect on plaintext output)
 - **`normalize`**: consolidate adjacent text nodes
 - **`footnotes`**: enable footnote syntax
+- **`url_filter`**: a function that keeps, rewrites, or drops each link and image URL
 - **`partial`**: close what a partial document leaves open, for streaming
 
 Additional parameters:
