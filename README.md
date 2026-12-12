@@ -180,6 +180,45 @@ markdown_to_html(reply, url_filter=lambda url, image: None if image else url)
 The [Security Considerations](https://posit-dev.github.io/multimark/user-guide/security.html)
 guide shows how to allow only trusted hosts.
 
+## Extracting Code
+
+`extract_code()` takes the code blocks out of a reply by parsing it, so it gets right what a
+regular expression tends to get wrong: code blocks in lists and block quotes, a four-backtick
+fence holding a three-backtick one, `~~~` fences, and indented code.
+
+````python
+from multimark import extract_code
+
+reply = """\
+1. Install it:
+
+   ```bash
+   pip install multimark
+   ```
+
+2. Then render something:
+
+   ```python
+   from multimark import markdown_to_html
+   ```
+"""
+
+[(block.lang, block.code) for block in extract_code(reply)]
+# [('bash', 'pip install multimark\n'), ('python', 'from multimark import markdown_to_html\n')]
+````
+
+`lang="python"` gets only the Python, and each block's `closed` says whether its closing fence
+was found (a reply that was cut off ends in a block that isn't). The command does the same with
+`--extract-code`:
+
+```bash
+llm "Write a Python script that counts the words in a file" \
+  | multimark --extract-code --lang python > count_words.py
+```
+
+The [Extracting Code Blocks](https://posit-dev.github.io/multimark/user-guide/extracting-code.html)
+guide has the details.
+
 ## All Renderer Parameters
 
 Every renderer accepts:
