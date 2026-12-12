@@ -127,6 +127,13 @@ All six output formats are available: `render_html()`, `render_xml()`, `render_l
 print(second_para.render_plaintext())
 ```
 
+And `to_dict()` gives a node's tree as dicts and lists, in the mdast format of remark, ready for
+`json.dumps()` (see [JSON and mdast](14-json-ast.qmd)):
+
+```{python}
+second_para.to_dict()
+```
+
 ## Streaming Parser
 
 For large documents or streamed input, the `Parser` class provides incremental feeding.

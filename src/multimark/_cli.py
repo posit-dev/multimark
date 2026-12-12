@@ -12,6 +12,7 @@ from multimark import (
     markdown_to_commonmark,
     markdown_to_xml,
     markdown_to_plaintext,
+    markdown_to_json,
     extract_code,
     VALID_EXTENSIONS,
 )
@@ -23,6 +24,7 @@ RENDERERS = {
     "commonmark": markdown_to_commonmark,
     "xml": markdown_to_xml,
     "plaintext": markdown_to_plaintext,
+    "json": markdown_to_json,
 }
 
 
@@ -94,8 +96,9 @@ def main(
     """Convert CommonMark/GFM Markdown to various output formats.
 
     Reads Markdown from FILE (or stdin if omitted) and writes the converted
-    output to stdout or the file specified by --output. With --extract-code,
-    it writes the code from the Markdown's code blocks instead.
+    output to stdout or the file specified by --output. With --to json, it
+    writes the syntax tree as JSON, in the mdast format of remark. With
+    --extract-code, it writes the code from the Markdown's code blocks instead.
     """
     if langs and not extract:
         raise click.UsageError("--lang only works with --extract-code")
@@ -134,4 +137,7 @@ def main(
         kwargs["width"] = width
 
     result = renderer(text, **kwargs)
+    # (JSON is written on one line, which is ended here, as the other formats end theirs)
+    if format == "json":
+        result += "\n"
     output.write(result)

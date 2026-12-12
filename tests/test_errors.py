@@ -7,6 +7,7 @@ from multimark import (
     markdown_to_commonmark,
     markdown_to_xml,
     markdown_to_plaintext,
+    markdown_to_json,
     Options,
     VALID_EXTENSIONS,
 )
@@ -18,6 +19,7 @@ ALL_RENDERERS = [
     markdown_to_commonmark,
     markdown_to_xml,
     markdown_to_plaintext,
+    markdown_to_json,
 ]
 
 

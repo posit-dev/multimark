@@ -311,6 +311,22 @@ gives `'\\section{Hello, \\emph{world}}\n'`. The
 [Parsing and AST](https://posit-dev.github.io/multimark/user-guide/parsing-and-ast.html)
 guide has the rest.
 
+The tree also comes as JSON, in the [mdast](https://github.com/syntax-tree/mdast) format that
+remark and the rest of the unified ecosystem use, so a JavaScript front end or a tool-calling
+pipeline can take it as it is:
+
+```python
+from multimark import markdown_to_json
+
+markdown_to_json("# Hello, *world*")
+# '{"type":"root","children":[{"type":"heading","depth":1,"children":[{"type":"text","value":"Hello, "},{"type":"emphasis","children":[{"type":"text","value":"world"}]}]}]}'
+```
+
+`doc.to_dict()` gives a tree as Python dicts and lists, and `multimark --to json` writes the JSON
+on the command line. As with the renderers, raw HTML and dangerous URLs are left out unless
+`unsafe=True`. The [JSON and mdast](https://posit-dev.github.io/multimark/user-guide/json-ast.html)
+guide shows how to render the tree in the browser with remark's plugins.
+
 ## Why multimark?
 
 Several Python packages wrap cmark or provide CommonMark parsing. Here's how they compare:

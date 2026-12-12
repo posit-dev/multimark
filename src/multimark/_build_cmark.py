@@ -37,6 +37,13 @@ ffi.set_source(
     """
     #include "cmark-gfm.h"
     #include "cmark-gfm-core-extensions.h"
+    #include "node.h"
+
+    /* Whether a block's last line was blank. cmark sets this flag as it parses, and
+       reads it to decide whether a list is tight, but has no public getter for it. */
+    int mm_node_last_line_blank(cmark_node *node) {
+        return (node->flags & CMARK_NODE__LAST_LINE_BLANK) != 0;
+    }
 
     /* Batch HTML renderer: parse + render + free a whole array of documents
        in a single C loop. Because this is one cffi boundary crossing, the GIL

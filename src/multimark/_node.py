@@ -14,6 +14,7 @@ from multimark._cmark import (
     _math_tex,
     _render_html,
 )
+from multimark._mdast import to_mdast
 
 
 class NodeType(IntEnum):
@@ -543,6 +544,29 @@ class Node:
             return ffi.string(result_ptr).decode("utf-8", errors="replace")
         finally:
             lib.free(result_ptr)
+
+    def to_dict(self, *, unsafe: bool = False) -> dict:
+        """This subtree as an mdast tree, made of dicts and lists.
+
+        mdast is the Markdown syntax tree of remark and the unified ecosystem. Each node is
+        a dict with a `"type"` (like `"heading"`), the fields of that type (like `"depth"`),
+        and its `"children"`, so the tree can be passed to `json.dumps()` as it is. The
+        tree is the one that `markdown_to_json()` writes, which has the details.
+
+        As in `render_html()`, raw HTML and dangerous URLs are left out unless
+        `unsafe=True`: `html` nodes are dropped, and a link or image with a `javascript:`
+        URL (say) gets a `"url"` of `""`. A node with no mdast equivalent of its own (a
+        custom node, or raw HTML that's left out) gives a `root` that holds what's left.
+
+        Examples
+        --------
+        ```python
+        doc = parse("# Hello, *world*!")
+        doc.to_dict()["children"][0]["depth"]  # 1
+        ```
+        """
+        self._check_alive()
+        return to_mdast(self._ptr, lib.CMARK_OPT_UNSAFE if unsafe else 0)
 
     # -- Dunder methods --
 
