@@ -87,6 +87,15 @@ def _check_math_renderer(math_renderer: MathRenderer | None, extensions: Sequenc
         raise ValueError("`math_renderer=` needs the 'math' extension in `extensions=`")
 
 
+def _heal_partial(text: str, extensions: Sequence[str], footnotes: bool, options: int) -> str:
+    """Close what a partial document leaves open at its end, for `partial=True`."""
+    # (imported here since healing parses with `parse()`, whose module imports this one)
+    from multimark._heal import heal
+
+    footnotes = footnotes or bool(options & lib.CMARK_OPT_FOOTNOTES)
+    return heal(text, extensions=extensions, footnotes=footnotes)
+
+
 def _math_tex(node) -> str:
     """The TeX of a math node: the literal of its text child."""
     child = lib.cmark_node_first_child(node)
@@ -180,6 +189,7 @@ def markdown_to_html(
     extensions: Sequence[str] = (),
     options: int = 0,
     math_renderer: MathRenderer | None = None,
+    partial: bool = False,
 ) -> str:
     """Parse CommonMark/GFM and render as HTML.
 
@@ -245,6 +255,13 @@ def markdown_to_html(
         math (`$$...$$`), and the string it returns is written in the span's place. That
         HTML is written as it is, even when `unsafe=False`. Needs the `"math"` extension.
         By default, this is `None`.
+
+    partial : bool
+        Whether the text is a partial document that's still arriving, such as an LLM's
+        reply as it streams in. When `True`, the Markdown left open at its end is closed
+        before rendering (see `heal()`), so that each render looks the way the finished
+        document will. Render the finished document without it. By default, this is
+        `False`.
 
     Keyword Arguments vs. Options Flags
     ------------------------------------
@@ -317,6 +334,8 @@ def markdown_to_html(
     ```
     """
     _check_math_renderer(math_renderer, extensions)
+    if partial:
+        text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, sourcepos, unsafe, footnotes)
     encoded = text.encode("utf-8")
 
@@ -354,6 +373,7 @@ def markdown_to_xml(
     footnotes: bool = False,
     extensions: Sequence[str] = (),
     options: int = 0,
+    partial: bool = False,
 ) -> str:
     """Parse CommonMark/GFM and render as XML.
 
@@ -399,6 +419,13 @@ def markdown_to_xml(
         Merged via OR with any boolean keyword arguments set to `True`.
         Defaults to `0`.
 
+    partial : bool
+        Whether the text is a partial document that's still arriving, such as an LLM's
+        reply as it streams in. When `True`, the Markdown left open at its end is closed
+        before rendering (see `heal()`), so that each render looks the way the finished
+        document will. Render the finished document without it. By default, this is
+        `False`.
+
     Keyword Arguments vs. Options Flags
     ------------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
@@ -426,6 +453,8 @@ def markdown_to_xml(
     markdown_to_xml("# Title\\n\\nBody text\\n", sourcepos=True)
     ```
     """
+    if partial:
+        text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, sourcepos, unsafe, footnotes)
     encoded = text.encode("utf-8")
 
@@ -467,6 +496,7 @@ def markdown_to_latex(
     extensions: Sequence[str] = (),
     width: int = 0,
     options: int = 0,
+    partial: bool = False,
 ) -> str:
     """Parse CommonMark/GFM and render as LaTeX.
 
@@ -515,6 +545,13 @@ def markdown_to_latex(
         Merged via OR with any boolean keyword arguments set to `True`.
         Defaults to `0`.
 
+    partial : bool
+        Whether the text is a partial document that's still arriving, such as an LLM's
+        reply as it streams in. When `True`, the Markdown left open at its end is closed
+        before rendering (see `heal()`), so that each render looks the way the finished
+        document will. Render the finished document without it. By default, this is
+        `False`.
+
     Keyword Arguments vs. Options Flags
     ------------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
@@ -555,6 +592,8 @@ def markdown_to_latex(
     markdown_to_latex('"Hello," she said --- "goodbye."', smart=True)
     ```
     """
+    if partial:
+        text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
     encoded = text.encode("utf-8")
 
@@ -596,6 +635,7 @@ def markdown_to_man(
     extensions: Sequence[str] = (),
     width: int = 0,
     options: int = 0,
+    partial: bool = False,
 ) -> str:
     """Parse CommonMark/GFM and render as a groff man page.
 
@@ -642,6 +682,13 @@ def markdown_to_man(
         Merged via OR with any boolean keyword arguments set to `True`.
         Defaults to `0`.
 
+    partial : bool
+        Whether the text is a partial document that's still arriving, such as an LLM's
+        reply as it streams in. When `True`, the Markdown left open at its end is closed
+        before rendering (see `heal()`), so that each render looks the way the finished
+        document will. Render the finished document without it. By default, this is
+        `False`.
+
     Keyword Arguments vs. Options Flags
     ------------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
@@ -676,6 +723,8 @@ def markdown_to_man(
     print(markdown_to_man(long_paragraph, width=72))
     ```
     """
+    if partial:
+        text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
     encoded = text.encode("utf-8")
 
@@ -717,6 +766,7 @@ def markdown_to_commonmark(
     extensions: Sequence[str] = (),
     width: int = 0,
     options: int = 0,
+    partial: bool = False,
 ) -> str:
     """Parse CommonMark/GFM and render back as normalized CommonMark.
 
@@ -766,6 +816,13 @@ def markdown_to_commonmark(
         Merged via OR with any boolean keyword arguments set to `True`.
         Defaults to `0`.
 
+    partial : bool
+        Whether the text is a partial document that's still arriving, such as an LLM's
+        reply as it streams in. When `True`, the Markdown left open at its end is closed
+        before rendering (see `heal()`), so that each render looks the way the finished
+        document will. Render the finished document without it. By default, this is
+        `False`.
+
     Keyword Arguments vs. Options Flags
     ------------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
@@ -804,6 +861,8 @@ def markdown_to_commonmark(
     print(markdown_to_commonmark(long_document, width=80))
     ```
     """
+    if partial:
+        text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
     encoded = text.encode("utf-8")
 
@@ -845,6 +904,7 @@ def markdown_to_plaintext(
     extensions: Sequence[str] = (),
     width: int = 0,
     options: int = 0,
+    partial: bool = False,
 ) -> str:
     """Parse CommonMark/GFM and render as plain text.
 
@@ -898,6 +958,13 @@ def markdown_to_plaintext(
         Defaults to `0`. `Options.NOBREAKS` converts soft line breaks to spaces and
         disables automatic wrapping.
 
+    partial : bool
+        Whether the text is a partial document that's still arriving, such as an LLM's
+        reply as it streams in. When `True`, the Markdown left open at its end is closed
+        before rendering (see `heal()`), so that each render looks the way the finished
+        document will. Render the finished document without it. By default, this is
+        `False`.
+
     Keyword Arguments vs. Options Flags
     ------------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
@@ -926,6 +993,8 @@ def markdown_to_plaintext(
     markdown_to_plaintext("A paragraph with **bold** text. " * 5, width=72)
     ```
     """
+    if partial:
+        text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
     encoded = text.encode("utf-8")
 
