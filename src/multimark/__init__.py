@@ -23,6 +23,7 @@ from multimark._mdast import markdown_to_json
 from multimark._heal import heal
 from multimark._extract import CodeBlock, extract_code
 from multimark._chunk import Chunk, chunk_markdown
+from multimark._tables import Table, extract_tables
 from multimark._binding import lib
 
 
@@ -108,6 +109,8 @@ __all__ = [
     "CodeBlock",
     "chunk_markdown",
     "Chunk",
+    "extract_tables",
+    "Table",
     "VALID_EXTENSIONS",
     "__version__",
 ]
