@@ -219,6 +219,43 @@ llm "Write a Python script that counts the words in a file" \
 The [Extracting Code Blocks](https://posit-dev.github.io/multimark/user-guide/extracting-code.html)
 guide has the details.
 
+## Chunking for RAG
+
+`chunk_markdown()` splits a document into chunks for retrieval-augmented generation (RAG). Each
+heading starts a chunk, and each chunk records the headings it's under. Since the headings are
+found by parsing, a `#` comment in a code block isn't mistaken for one:
+
+````python
+from multimark import chunk_markdown
+
+doc = """\
+# Deploying
+
+## Installing
+
+Install the app and a server for it:
+
+```bash
+# in a fresh virtual environment
+pip install myapp gunicorn
+```
+
+## Configuring
+
+Settings are read from `config.toml`.
+"""
+
+[(chunk.headings, chunk.start_line) for chunk in chunk_markdown(doc)]
+# [(('Deploying', 'Installing'), 5), (('Deploying', 'Configuring'), 14)]
+````
+
+With `max_length=`, a section that's longer is cut between its blocks (and between the items of a
+list that's too long), so a paragraph, code block, or table is never cut in two. `length=` takes
+the function that measures a chunk, like a token count from your model's tokenizer. Each chunk's
+`text` is a slice of the document, and its line numbers and indices lead back to where it came
+from. The [Chunking for RAG](https://posit-dev.github.io/multimark/user-guide/chunking.html)
+guide has the details.
+
 ## All Renderer Parameters
 
 Every renderer accepts:

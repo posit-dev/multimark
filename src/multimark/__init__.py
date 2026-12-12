@@ -21,6 +21,7 @@ from multimark._batch import markdown_to_html_batch
 from multimark._node import Node, NodeType, ListType, DelimType, parse
 from multimark._heal import heal
 from multimark._extract import CodeBlock, extract_code
+from multimark._chunk import Chunk, chunk_markdown
 from multimark._binding import lib
 
 
@@ -103,6 +104,8 @@ __all__ = [
     "heal",
     "extract_code",
     "CodeBlock",
+    "chunk_markdown",
+    "Chunk",
     "VALID_EXTENSIONS",
     "__version__",
 ]
