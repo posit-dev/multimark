@@ -153,6 +153,21 @@ markdown_to_html("$x^2$", extensions=["math"], math_renderer=lambda tex, display
 LaTeX output uses `\(...\)` and `\[...\]`; the CommonMark, man, and plaintext renderers
 keep the dollar delimiters.
 
+## Streaming LLM Output
+
+An LLM's reply arrives a piece at a time, and rendering the text so far shows its unfinished end
+as raw markup. With `partial=True`, any renderer first closes what's left open, so a bold phrase,
+a code span, a link, or a table shows properly while it's still being written:
+
+```python
+markdown_to_html("**Step 1:** run `pip install multi", partial=True)
+# '<p><strong>Step 1:</strong> run <code>pip install multi</code></p>\n'
+```
+
+`heal()` does the same for the Markdown itself. Render the finished reply without `partial=True`.
+The [Streaming LLM Output](https://posit-dev.github.io/multimark/user-guide/streaming.html) guide
+has the details.
+
 ## All Renderer Parameters
 
 Every renderer accepts:
@@ -165,6 +180,7 @@ Every renderer accepts:
 - **`unsafe`**: allow raw HTML (no effect on plaintext output)
 - **`normalize`**: consolidate adjacent text nodes
 - **`footnotes`**: enable footnote syntax
+- **`partial`**: close what a partial document leaves open, for streaming
 
 Additional parameters:
 
