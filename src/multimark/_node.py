@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import weakref
 from enum import IntEnum
-from typing import Generator, Sequence
+from typing import Any, Generator, Sequence
 
 from multimark._binding import ffi, lib
 from multimark._cmark import (
@@ -80,7 +80,7 @@ class Node:
 
     __slots__ = ("_ptr", "_owner", "__weakref__")
 
-    def __init__(self, ptr, owner):
+    def __init__(self, ptr: Any, owner: object) -> None:
         self._ptr = ptr
         # owner keeps the root node (and thus the whole C tree) alive.
         # For root nodes, owner is the Parser or a ref-holding sentinel.
@@ -88,9 +88,12 @@ class Node:
 
     @classmethod
     def _from_ptr(cls, ptr, owner) -> Node | None:
-        """Get or create a Node wrapper for a C pointer."""
-        if ptr == ffi.NULL:
-            return None
+        """Get or create a Node wrapper for a C pointer (`None` for a NULL one)."""
+        return None if ptr == ffi.NULL else cls._wrap(ptr, owner)
+
+    @classmethod
+    def _wrap(cls, ptr, owner) -> Node:
+        """Get or create a Node wrapper for a C pointer that isn't NULL."""
         addr = int(ffi.cast("uintptr_t", ptr))
         ref = cls._identity_map.get(addr)
         if ref is not None:
@@ -100,7 +103,7 @@ class Node:
         node = cls.__new__(cls)
         node._ptr = ptr
         node._owner = owner
-        cls._identity_map[addr] = weakref.ref(node, lambda r, a=addr: cls._identity_map.pop(a, None))
+        cls._identity_map[addr] = weakref.ref(node, lambda r: cls._identity_map.pop(addr, None))
         return node
 
     @classmethod
@@ -129,7 +132,7 @@ class Node:
         # Detached nodes own themselves; stored as a prevent-GC ref.
         node._owner = node
         addr = int(ffi.cast("uintptr_t", ptr))
-        cls._identity_map[addr] = weakref.ref(node, lambda r, a=addr: cls._identity_map.pop(a, None))
+        cls._identity_map[addr] = weakref.ref(node, lambda r: cls._identity_map.pop(addr, None))
         return node
 
     def _check_alive(self):
@@ -139,8 +142,13 @@ class Node:
     # -- Tree traversal --
 
     @property
-    def type(self) -> NodeType:
-        """The node type."""
+    def type(self) -> NodeType | int:
+        """The node type.
+
+        It's a `NodeType`, except for the nodes that the table and strikethrough extensions
+        add, which `NodeType` doesn't name, and whose type is a plain `int` (`type_string`
+        names every node).
+        """
         self._check_alive()
         raw = lib.cmark_node_get_type(self._ptr)
         try:
@@ -194,7 +202,7 @@ class Node:
         self._check_alive()
         child = lib.cmark_node_first_child(self._ptr)
         while child != ffi.NULL:
-            yield Node._from_ptr(child, self._owner)
+            yield Node._wrap(child, self._owner)
             child = lib.cmark_node_next(child)
 
     # -- Node properties --
@@ -405,7 +413,7 @@ class Node:
                     break
                 cur = lib.cmark_iter_get_node(it)
                 event_str = "enter" if ev == lib.CMARK_EVENT_ENTER else "exit"
-                yield event_str, Node._from_ptr(cur, self._owner)
+                yield event_str, Node._wrap(cur, self._owner)
         finally:
             lib.cmark_iter_free(it)
 
@@ -586,12 +594,12 @@ class Node:
             extra = f" url={self.url!r}"
         return f"<Node {type_str}{extra}>"
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, Node):
             return NotImplemented
         return self._ptr == other._ptr
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash(int(ffi.cast("uintptr_t", self._ptr)))
 
 
@@ -672,7 +680,7 @@ def parse(
             raise MemoryError("Failed to parse document")
         owner = _ParseResult(node_ptr, ffi.NULL)
 
-    return Node._from_ptr(node_ptr, owner)
+    return Node._wrap(node_ptr, owner)
 
 
 class _ParseResult:
