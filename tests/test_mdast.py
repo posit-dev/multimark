@@ -629,17 +629,21 @@ def test_to_dict_of_a_subtree():
 
 
 def test_to_dict_unsafe():
-    doc = parse("<div>\nraw\n</div>\n\n[a](javascript:x)\n", unsafe=True)
+    doc = parse("<div>\nraw\n</div>\n\n[a](javascript:x)\n")
     assert doc.to_dict()["children"] == [
         _paragraph({"type": "link", "url": "", "title": None, "children": [_text("a")]})
     ]
-    assert doc.to_dict(unsafe=True)["children"] == [
+    unsafe = [
         {"type": "html", "value": "<div>\nraw\n</div>"},
         _paragraph({"type": "link", "url": "javascript:x", "title": None, "children": [_text("a")]}),
     ]
+    assert doc.to_dict(unsafe=True)["children"] == unsafe
     # (raw HTML that's left out leaves an empty root)
     assert doc.first_child.to_dict() == {"type": "root", "children": []}
     assert doc.first_child.to_dict(unsafe=True) == {"type": "html", "value": "<div>\nraw\n</div>"}
+    # (a tree that's parsed with `unsafe=True` keeps it)
+    doc = parse("<div>\nraw\n</div>\n\n[a](javascript:x)\n", unsafe=True)
+    assert doc.to_dict()["children"] == unsafe
 
 
 def test_to_dict_is_keyword_only():
