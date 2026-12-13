@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -409,7 +412,6 @@ class TestManyFiles:
         assert "'docs' is a directory" in result.output
 
     def test_file_that_isnt_text(self, runner, docs):
-        # (bytes that neither UTF-8 nor Windows' cp1252 can decode)
         Path("logo.png").write_bytes(b"\x81\x8dPNG\xff")
         result = runner.invoke(main, ["docs/a.md", "logo.png", "-d", "site"])
         assert result.exit_code == 1
@@ -518,3 +520,40 @@ class TestStandalone:
         # (to stdout, the pages are written one after another)
         result = runner.invoke(main, ["-s", "docs/a.md", "docs/b.md"])
         assert result.output.count("<!DOCTYPE html>") == 2
+
+
+UNICODE_MD = '# "Hi" \u2192 \u00e9 \U0001f600\n'
+UNICODE_HTML = "<h1>\u201cHi\u201d \u2192 \u00e9 \U0001f600</h1>\n"
+
+
+class TestEncoding:
+    # (the CLI reads and writes UTF-8 whatever the locale's encoding, which is often cp1252
+    # on Windows, so these test something there)
+    def test_files(self, runner, tmp_path):
+        md = tmp_path / "in.md"
+        md.write_bytes(UNICODE_MD.encode("utf-8"))
+        out = tmp_path / "out.html"
+        result = runner.invoke(main, ["--smart", str(md), "-o", str(out)])
+        assert result.exit_code == 0
+        assert out.read_text(encoding="utf-8") == UNICODE_HTML
+        result = runner.invoke(main, ["--smart", str(md), "-d", str(tmp_path / "site")])
+        assert result.exit_code == 0
+        assert (tmp_path / "site" / "in.html").read_text(encoding="utf-8") == UNICODE_HTML
+
+    def test_stdin_and_stdout(self):
+        # (in a process whose stdin and stdout are set to an encoding other than UTF-8)
+        result = subprocess.run(
+            [sys.executable, "-c", "from multimark._cli import main; main()", "--smart"],
+            input=UNICODE_MD.encode("utf-8"),
+            capture_output=True,
+            env=dict(os.environ, PYTHONIOENCODING="latin-1"),
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.replace(b"\r\n", b"\n") == UNICODE_HTML.encode("utf-8")
+
+    def test_file_that_isnt_utf8(self, runner, tmp_path):
+        old = tmp_path / "old.md"
+        old.write_bytes("# Caf\u00e9\n".encode("latin-1"))
+        result = runner.invoke(main, [str(old)])
+        assert result.exit_code == 1
+        assert "'utf-8' codec can't decode" in result.output
