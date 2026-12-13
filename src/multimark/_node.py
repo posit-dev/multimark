@@ -25,6 +25,10 @@ _INLINE_LITERAL_TYPES = (
     lib.CMARK_NODE_FOOTNOTE_REFERENCE,
 )
 
+# The extensions to give the HTML renderer for a tree parsed with tagfilter (the renderer
+# uses them only for their filters of raw HTML, and only tagfilter has one)
+_TAGFILTER = ffi.new("cmark_llist *", {"next": ffi.NULL, "data": _get_extension("tagfilter")})
+
 
 class NodeType(IntEnum):
     """CommonMark/GFM AST node types."""
@@ -81,6 +85,13 @@ class Node:
     instantiated directly.
 
     Provides tree traversal, node property access, and rendering methods.
+
+    A node is rendered with the options that its tree was parsed with, as in
+    `markdown_to_html()` and the other renderers: those that change the output (like
+    `hardbreaks`, `unsafe`, or `Options.NOBREAKS`), and the `tagfilter` extension. The
+    `options` of a render method are added to them. A node that's unlinked keeps the
+    options of its tree, one that's moved into another tree takes that tree's, and one from
+    `Node.new()` has none.
     """
 
     # Identity map: pointer address → weak reference to Node wrapper.
@@ -490,8 +501,9 @@ class Node:
         if lib.cmark_node_parent(self._ptr) == ffi.NULL:
             return
         lib.cmark_node_unlink(self._ptr)
-        # (this node is the root of a tree of its own now)
-        self._adopt(_Tree())
+        # (this node is the root of a tree of its own now, which keeps the options of the
+        # one it was in)
+        self._adopt(self._owner._split())
 
     def insert_before(self, sibling: Node) -> None:
         """Insert *sibling* as the node immediately before this one."""
@@ -537,10 +549,15 @@ class Node:
         if rc == 0:
             raise ValueError("Failed to replace node")
         new_node._adopt(self._owner)
-        # (this node is the root of a tree of its own now)
-        self._adopt(_Tree())
+        # (this node is the root of a tree of its own now, which keeps the options of the
+        # one it was in)
+        self._adopt(self._owner._split())
 
     # -- Rendering --
+
+    def _render_options(self, options: int) -> int:
+        """The options to render with: those of the tree that this node is in, and `options`."""
+        return self._owner._options | options
 
     def render_html(
         self,
@@ -548,24 +565,32 @@ class Node:
         sourcepos: bool = False,
         unsafe: bool = False,
         math_renderer: MathRenderer | None = None,
+        options: int = 0,
     ) -> str:
         """Render this subtree as HTML.
 
         `math_renderer` is a function `math_renderer(tex, display)` that returns the HTML
         for each math node, as in `markdown_to_html()`. The tree is left unchanged.
+        `options` is an `Options` bitmask, added to the options that the tree was parsed
+        with (see `Node`).
         """
         self._check_alive()
-        opts = 0
+        opts = self._render_options(options)
         if sourcepos:
             opts |= lib.CMARK_OPT_SOURCEPOS
         if unsafe:
             opts |= lib.CMARK_OPT_UNSAFE
-        return _render_html(self._ptr, opts, ffi.NULL, math_renderer)
+        extensions = _TAGFILTER if self._owner._tagfilter else ffi.NULL
+        return _render_html(self._ptr, opts, extensions, math_renderer)
 
-    def render_xml(self, *, sourcepos: bool = False) -> str:
-        """Render this subtree as XML."""
+    def render_xml(self, *, sourcepos: bool = False, options: int = 0) -> str:
+        """Render this subtree as XML.
+
+        `options` is an `Options` bitmask, added to the options that the tree was parsed
+        with (see `Node`).
+        """
         self._check_alive()
-        opts = 0
+        opts = self._render_options(options)
         if sourcepos:
             opts |= lib.CMARK_OPT_SOURCEPOS
         result_ptr = lib.cmark_render_xml(self._ptr, opts)
@@ -575,45 +600,63 @@ class Node:
         lib.free(result_ptr)
         return result
 
-    def render_latex(self, *, width: int = 0) -> str:
-        """Render this subtree as LaTeX."""
+    def render_latex(self, *, width: int = 0, options: int = 0) -> str:
+        """Render this subtree as LaTeX.
+
+        `options` is an `Options` bitmask, added to the options that the tree was parsed
+        with (see `Node`).
+        """
         self._check_alive()
-        result_ptr = lib.cmark_render_latex(self._ptr, 0, width)
+        result_ptr = lib.cmark_render_latex(self._ptr, self._render_options(options), width)
         if result_ptr == ffi.NULL:
             raise MemoryError("Failed to render")
         result = ffi.string(result_ptr).decode("utf-8", errors="replace")
         lib.free(result_ptr)
         return result
 
-    def render_man(self, *, width: int = 0) -> str:
-        """Render this subtree as a groff man page."""
+    def render_man(self, *, width: int = 0, options: int = 0) -> str:
+        """Render this subtree as a groff man page.
+
+        `options` is an `Options` bitmask, added to the options that the tree was parsed
+        with (see `Node`).
+        """
         self._check_alive()
-        result_ptr = lib.cmark_render_man(self._ptr, 0, width)
+        result_ptr = lib.cmark_render_man(self._ptr, self._render_options(options), width)
         if result_ptr == ffi.NULL:
             raise MemoryError("Failed to render")
         result = ffi.string(result_ptr).decode("utf-8", errors="replace")
         lib.free(result_ptr)
         return result
 
-    def render_commonmark(self, *, width: int = 0) -> str:
-        """Render this subtree as normalized CommonMark."""
+    def render_commonmark(self, *, width: int = 0, options: int = 0) -> str:
+        """Render this subtree as normalized CommonMark.
+
+        `options` is an `Options` bitmask, added to the options that the tree was parsed
+        with (see `Node`).
+        """
         self._check_alive()
-        result_ptr = lib.cmark_render_commonmark(self._ptr, 0, width)
+        result_ptr = lib.cmark_render_commonmark(
+            self._ptr, self._render_options(options), width
+        )
         if result_ptr == ffi.NULL:
             raise MemoryError("Failed to render")
         result = ffi.string(result_ptr).decode("utf-8", errors="replace")
         lib.free(result_ptr)
         return result
 
-    def render_plaintext(self, *, width: int = 0) -> str:
+    def render_plaintext(self, *, width: int = 0, options: int = 0) -> str:
         """Render this subtree as plain text using `markdown_to_plaintext` rules.
 
         `width` sets the approximate wrapping column; `0` disables automatic
-        wrapping. Parsing options such as smart punctuation and extensions must
-        be set when creating the tree. Output includes a trailing newline.
+        wrapping. Output includes a trailing newline. Options that change the parse, such
+        as smart punctuation and extensions, must be set when creating the tree; `options`
+        is an `Options` bitmask, added to the options that the tree was parsed with (see
+        `Node`).
         """
         self._check_alive()
-        result_ptr = lib.cmark_render_plaintext(self._ptr, 0, width)
+        result_ptr = lib.cmark_render_plaintext(
+            self._ptr, self._render_options(options), width
+        )
         if result_ptr == ffi.NULL:
             raise MemoryError("Failed to render")
         try:
@@ -621,7 +664,7 @@ class Node:
         finally:
             lib.free(result_ptr)
 
-    def to_dict(self, *, unsafe: bool = False) -> dict:
+    def to_dict(self, *, unsafe: bool = False, options: int = 0) -> dict:
         """This subtree as an mdast tree, made of dicts and lists.
 
         mdast is the Markdown syntax tree of remark and the unified ecosystem. Each node is
@@ -630,9 +673,11 @@ class Node:
         tree is the one that `markdown_to_json()` writes, which has the details.
 
         As in `render_html()`, raw HTML and dangerous URLs are left out unless
-        `unsafe=True`: `html` nodes are dropped, and a link or image with a `javascript:`
-        URL (say) gets a `"url"` of `""`. A node with no mdast equivalent of its own (a
-        custom node, or raw HTML that's left out) gives a `root` that holds what's left.
+        `unsafe=True` (here, or when the tree was parsed): `html` nodes are dropped, and a
+        link or image with a `javascript:` URL (say) gets a `"url"` of `""`. A node with no
+        mdast equivalent of its own (a custom node, or raw HTML that's left out) gives a
+        `root` that holds what's left. `options` is an `Options` bitmask, added to the
+        options that the tree was parsed with (see `Node`).
 
         Examples
         --------
@@ -642,7 +687,10 @@ class Node:
         ```
         """
         self._check_alive()
-        return to_mdast(self._ptr, lib.CMARK_OPT_UNSAFE if unsafe else 0)
+        opts = self._render_options(options)
+        if unsafe:
+            opts |= lib.CMARK_OPT_UNSAFE
+        return to_mdast(self._ptr, opts, self._owner._tagfilter)
 
     # -- Dunder methods --
 
@@ -686,6 +734,8 @@ def parse(
 
     This is the primary entry point for AST-based document inspection and transformation. The
     returned `Node` provides tree traversal, property access, mutation, and rendering methods.
+    The tree's nodes are rendered with these options (and the `tagfilter` extension), so
+    `parse(text, **kwargs).render_html()` is `markdown_to_html(text, **kwargs)`.
 
     Parameters
     ----------
@@ -741,12 +791,12 @@ def parse(
             lib.cmark_parser_free(parser_ptr)
             raise MemoryError("Failed to parse document")
         # Create an owner object that will free both node and parser on GC
-        owner = _ParseResult(node_ptr, parser_ptr)
+        owner = _ParseResult(node_ptr, parser_ptr, opts, "tagfilter" in extensions)
     else:
         node_ptr = lib.cmark_parse_document(encoded, len(encoded), opts)
         if node_ptr == ffi.NULL:
             raise MemoryError("Failed to parse document")
-        owner = _ParseResult(node_ptr, ffi.NULL)
+        owner = _ParseResult(node_ptr, ffi.NULL, opts)
 
     return Node._wrap(node_ptr, owner)
 
@@ -754,9 +804,13 @@ def parse(
 class _Tree:
     """The owner of a tree of nodes, which the wrappers of the nodes keep alive."""
 
-    __slots__ = ("_kept",)
+    __slots__ = ("_kept", "_options", "_tagfilter")
 
-    def __init__(self) -> None:
+    def __init__(self, options: int = 0, tagfilter: bool = False) -> None:
+        # (the options that the tree was parsed with, and whether the tagfilter extension was
+        # one of them, which its nodes are rendered with)
+        self._options = options
+        self._tagfilter = tagfilter
         # (the other trees that this one keeps alive, since a footnote reference in one of
         # them may point to a definition in the other; see `Node._adopt()`)
         self._kept: set[_Tree] | None = None
@@ -766,14 +820,18 @@ class _Tree:
             self._kept = set()
         self._kept.add(other)
 
+    def _split(self) -> _Tree:
+        """A tree for a node that's unlinked from this one, with the same options."""
+        return _Tree(self._options, self._tagfilter)
+
 
 class _ParseResult(_Tree):
     """The owner of a parsed tree, which frees it (and its parser) when garbage collected."""
 
     __slots__ = ("_node", "_parser")
 
-    def __init__(self, node, parser):
-        super().__init__()
+    def __init__(self, node, parser, options: int = 0, tagfilter: bool = False):
+        super().__init__(options, tagfilter)
         self._node = node
         self._parser = parser
 

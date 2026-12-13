@@ -128,7 +128,9 @@ class Parser:
             raise MemoryError("Failed to parse document")
         # (the tree is shared with the nodes from `finish()`, and freed with the parser once
         # it's closed and they're gone)
-        self._tree = _ParseResult(self._node, self._parser)
+        self._tree = _ParseResult(
+            self._node, self._parser, self._opts, "tagfilter" in self._extensions
+        )
         self._finished = True
 
     def finish(self) -> Node:

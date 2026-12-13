@@ -356,3 +356,21 @@ class TestParserFinish:
         node_html = root.render_html()
         # Both should contain smart punctuation since parsed with smart=True
         assert "\u201c" in node_html
+
+    @pytest.mark.parametrize(
+        "method",
+        [
+            "render_html",
+            "render_xml",
+            "render_latex",
+            "render_man",
+            "render_commonmark",
+            "render_plaintext",
+        ],
+    )
+    def test_finish_keeps_the_options(self, method):
+        """The tree from `finish()` is rendered with the parser's options and tagfilter."""
+        p = Parser(hardbreaks=True, unsafe=True, extensions=["tagfilter"])
+        p.feed("<script>x</script>\n\na\nb\n")
+        root = p.finish()
+        assert getattr(root, method)() == getattr(p, method)()

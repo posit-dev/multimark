@@ -134,6 +134,18 @@ And `to_dict()` gives a node's tree as dicts and lists, in the mdast format of r
 second_para.to_dict()
 ```
 
+A node is rendered with the options that its tree was parsed with, so
+`parse(text, unsafe=True).render_html()` gives the same HTML as
+`markdown_to_html(text, unsafe=True)`. Each render method's `options` adds more:
+
+```{python}
+from multimark import Options
+
+doc = parse("Some <b>raw HTML</b>\nover two lines.\n", unsafe=True)
+print(doc.render_html())
+print(doc.render_html(options=Options.HARDBREAKS))
+```
+
 ## Streaming Parser
 
 For large documents or streamed input, the `Parser` class provides incremental feeding.
