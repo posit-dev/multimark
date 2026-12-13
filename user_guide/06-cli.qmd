@@ -280,6 +280,14 @@ curl -s https://example.com/README.md | multimark --to html > output.html
 cat doc.md | multimark --smart --to latex | tee output.tex
 ```
 
+## Text Encoding
+
+multimark reads files and stdin as UTF-8, and writes its output as UTF-8, whatever the system's
+locale is set to. So it reads and writes the same text on Windows as it does elsewhere, and the
+`charset` that a `--standalone` page declares is right. A UTF-8 byte order mark at the start of a
+file is skipped. A file in another encoding stops the run with an error, so convert it to UTF-8
+first, as with `iconv -f latin1 -t utf-8 old.md > new.md`.
+
 ## Version
 
 Check the installed version with:
