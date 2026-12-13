@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import os
 import sys
 from pathlib import Path
@@ -16,6 +17,9 @@ from multimark import (
     markdown_to_plaintext,
     markdown_to_json,
     extract_code,
+    heal,
+    parse,
+    NodeType,
     VALID_EXTENSIONS,
 )
 
@@ -39,6 +43,9 @@ SUFFIXES = {
     "plaintext": ".txt",
     "json": ".json",
 }
+
+# (the script that typesets the math on a --standalone page, which is added if there's math)
+MATHJAX = '<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"></script>\n'
 
 
 @click.command()
@@ -65,6 +72,18 @@ SUFFIXES = {
     type=click.Path(file_okay=False),
     help="Write each FILE's output to its own file in this directory, as a.md to a.html "
     "(keeping the subfolders that the FILEs are in).",
+)
+@click.option(
+    "-s",
+    "--standalone",
+    is_flag=True,
+    help="Write a complete HTML page, titled with the first level-1 heading (html only).",
+)
+@click.option(
+    "--css",
+    multiple=True,
+    metavar="URL",
+    help="With --standalone, link the page to this stylesheet (repeatable).",
 )
 @click.option(
     "-e",
@@ -111,6 +130,8 @@ def main(
     format: str,
     output,
     output_dir: str | None,
+    standalone: bool,
+    css: tuple[str, ...],
     extensions: tuple[str, ...],
     smart: bool,
     unsafe: bool,
@@ -133,6 +154,10 @@ def main(
     """
     if langs and not extract:
         raise click.UsageError("--lang only works with --extract-code")
+    if standalone and format != "html":
+        raise click.UsageError("--standalone only works with --to html")
+    if css and not standalone:
+        raise click.UsageError("--css only works with --standalone")
 
     files = files or ("-",)
     if output_dir is not None:
@@ -189,8 +214,16 @@ def main(
     if format in ("latex", "man", "commonmark", "plaintext"):
         kwargs["width"] = width
 
-    for i, text in enumerate(texts):
+    for i, (path, text) in enumerate(zip(files, texts)):
         result = renderer(text, **kwargs)
+        if standalone:
+            # (the title is taken from the text as it was rendered, healed with --partial)
+            if partial:
+                text = heal(text, extensions=list(extensions), footnotes=footnotes)
+            result = _page(
+                result, text, path, css, extensions=list(extensions), smart=smart,
+                footnotes=footnotes,
+            )
         # (JSON is written on one line, which is ended here, as the other formats end theirs)
         if format == "json":
             result += "\n"
@@ -208,6 +241,31 @@ def _read(path: str) -> str:
         except UnicodeDecodeError as error:
             name = "stdin" if path == "-" else path
             raise click.FileError(name, hint=str(error)) from None
+
+
+def _page(body: str, text: str, path: str, css: tuple[str, ...], **parse_options) -> str:
+    """The complete HTML page that --standalone writes, around the HTML of a document."""
+    title = ""
+    has_math = False
+    for event, node in parse(text, **parse_options).walk():
+        if event != "enter":
+            continue
+        if not title and node.type == NodeType.HEADING and node.heading_level == 1:
+            title = " ".join(node.render_plaintext().split())
+        has_math = has_math or node.type == NodeType.MATH
+    # (a document without a level-1 heading is titled with the name of its file)
+    if not title:
+        title = "Untitled" if path == "-" else Path(path).stem
+
+    head = f"<title>{html.escape(title)}</title>\n"
+    head += "".join(f'<link rel="stylesheet" href="{html.escape(url)}">\n' for url in css)
+    if has_math:
+        head += MATHJAX
+    return (
+        '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"{head}</head>\n<body>\n{body}</body>\n</html>\n"
+    )
 
 
 def _output_paths(files: tuple[str, ...], output_dir: str, suffix: str) -> list[Path]:
