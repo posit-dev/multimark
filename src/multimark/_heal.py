@@ -201,7 +201,7 @@ def _heal(text: str, extensions: Sequence[str], footnotes: bool) -> str:
         line_start = len(text) - len(lines[-1])
         healed = _close_inlines(text, _cell_start(text, line_start), **inlines)
         # (a row with nothing in it yet is held back)
-        if not healed[_LINE_PREFIX.match(healed, line_start).end() :].strip("| \t"):
+        if not healed[_prefix_end(healed, line_start) :].strip("| \t"):
             return healed[:line_start]
         return healed
 
@@ -259,6 +259,13 @@ def _char_index(line: str, column: int) -> int:
     return len(line.encode("utf-8")[: column - 1].decode("utf-8", "ignore"))
 
 
+def _prefix_end(line: str, pos: int = 0) -> int:
+    """The index in `line` where the container markers starting at `pos` end."""
+    match = _LINE_PREFIX.match(line, pos)
+    assert match is not None  # (it matches an empty prefix, too)
+    return match.end()
+
+
 def _close_fence(text: str, block: Node) -> str:
     """A fenced code block, with a partly typed closing fence dropped."""
     if text.endswith("\n"):
@@ -267,7 +274,7 @@ def _close_fence(text: str, block: Node) -> str:
     opening = lines[block.start_line - 1]
     fence = _FENCE.match(opening, _char_index(opening, block.start_column))
     last = lines[-1]
-    body = last[_LINE_PREFIX.match(last).end() :]
+    body = last[_prefix_end(last) :]
     if (
         fence is not None
         and block.start_line < len(lines)
@@ -312,7 +319,7 @@ def _cell_start(text: str, line_start: int) -> int:
     pipes = _pipes(text[line_start:])
     if pipes:
         return line_start + pipes[-1] + 1
-    return _LINE_PREFIX.match(text, line_start).end()
+    return _prefix_end(text, line_start)
 
 
 def _start_table(text: str, lines: list[str], block: Node, start: int, inlines: dict) -> str | None:
@@ -331,7 +338,7 @@ def _start_table(text: str, lines: list[str], block: Node, start: int, inlines: 
     def body_start(k: int) -> int:
         if k == first:
             return start
-        return offsets[k] + _LINE_PREFIX.match(lines[k]).end()
+        return offsets[k] + _prefix_end(lines[k])
 
     def body(k: int) -> str:
         return text[body_start(k) : offsets[k] + len(lines[k])]
@@ -359,7 +366,7 @@ def _start_table(text: str, lines: list[str], block: Node, start: int, inlines: 
     if last == first:
         prefix = "".join(c if c in ">\t" else " " for c in text[offsets[last] : start])
     else:
-        prefix = lines[last][: _LINE_PREFIX.match(lines[last]).end()]
+        prefix = lines[last][: _prefix_end(lines[last])]
 
     if complete:
         k = _cell_count(row)
