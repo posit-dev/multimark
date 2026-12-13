@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence
+from typing import Sequence
 
 from multimark._binding import ffi, lib
 from multimark._cmark import (
@@ -11,9 +11,7 @@ from multimark._cmark import (
     _get_extension,
     _render_html,
 )
-
-if TYPE_CHECKING:
-    from multimark._node import Node
+from multimark._node import Node, _ParseResult
 
 
 class Parser:
@@ -76,6 +74,7 @@ class Parser:
         # (set first, so that `__del__` has nothing to free if the arguments are bad)
         self._node = ffi.NULL
         self._parser = ffi.NULL
+        self._tree: _ParseResult | None = None
         self._opts = _build_options(
             options, hardbreaks, smart, normalize, False, unsafe, footnotes
         )
@@ -127,13 +126,17 @@ class Parser:
         self._node = lib.cmark_parser_finish(self._parser)
         if self._node == ffi.NULL:
             raise MemoryError("Failed to parse document")
+        # (the tree is shared with the nodes from `finish()`, and freed with the parser once
+        # it's closed and they're gone)
+        self._tree = _ParseResult(self._node, self._parser)
         self._finished = True
 
     def finish(self) -> Node:
         """Finalize parsing and return the root Node of the AST.
 
         After calling this method, no more text can be fed to the parser.
-        The returned Node can be used for tree inspection or rendering.
+        The returned Node can be used for tree inspection or rendering, also after the
+        parser is closed.
 
         Returns
         -------
@@ -145,10 +148,8 @@ class Parser:
         ValueError
             If the parser is closed.
         """
-        from multimark._node import Node
-
         self._finish()
-        return Node._wrap(self._node, owner=self)
+        return Node._wrap(self._node, owner=self._tree)
 
     def render_html(
         self, *, sourcepos: bool = False, math_renderer: MathRenderer | None = None
@@ -298,14 +299,15 @@ class Parser:
         """Release all C resources held by this parser.
 
         After closing, the parser cannot be used. This is called automatically
-        when used as a context manager.
+        when used as a context manager. The nodes from `finish()` can still be
+        used, since the tree is only freed once they're gone too.
         """
-        if self._node != ffi.NULL:
-            lib.cmark_node_free(self._node)
-            self._node = ffi.NULL
-        if self._parser != ffi.NULL:
+        if self._tree is not None:
+            self._tree = None
+        elif self._parser != ffi.NULL:
             lib.cmark_parser_free(self._parser)
-            self._parser = ffi.NULL
+        self._node = ffi.NULL
+        self._parser = ffi.NULL
 
     def __enter__(self) -> Parser:
         return self
