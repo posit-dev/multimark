@@ -3,12 +3,29 @@ import gc
 import pytest
 
 from multimark import parse, Node, NodeType, ListType, DelimType, Options
+from multimark._node import _ParseResult
+
+RENDERERS = [
+    "render_html",
+    "render_xml",
+    "render_latex",
+    "render_man",
+    "render_commonmark",
+    "render_plaintext",
+    "to_dict",
+]
 
 
 def _reuse_freed_memory():
     """Free what's unreachable, and make new trees that would reuse its memory."""
     gc.collect()
     return [parse("x " * 50 + "\n") for _ in range(200)]
+
+
+def _trees():
+    """The number of parsed trees that haven't been freed."""
+    gc.collect()
+    return sum(isinstance(obj, _ParseResult) for obj in gc.get_objects())
 
 
 class TestParse:
@@ -620,6 +637,174 @@ class TestNodeMutation:
         with pytest.raises(ValueError, match="Can't insert a node"):
             getattr(nodes[target], method)(nodes[other])
         assert doc.render_html() == html
+
+
+def _on_its_own(kind):
+    """A node with none of the nodes that the parser puts around it (or a new one)."""
+    if kind == "paragraph":
+        node = parse("A *word*.\n\nNext.\n").first_child
+    elif kind == "item":
+        node = parse("- A *word*.\n- Next.\n").first_child.first_child
+    elif kind == "new item":
+        node = Node.new(NodeType.ITEM)
+        node.append_child(parse("A *word*.\n").first_child)
+    else:
+        table = parse("| a | b |\n|:-|-:|\n| A *word*. | 2 |\n", extensions=["table"]).first_child
+        node = table.last_child if kind == "row" else table.last_child.first_child
+    node.unlink()
+    return node
+
+
+class TestRenderingEditedTrees:
+    """Rendering trees in which nodes were moved, unlinked, or made with `Node.new()`."""
+
+    # (each of these used to crash a renderer, or read freed memory, since cmark's renderers
+    # took the nodes to be as the parser left them)
+
+    @pytest.mark.parametrize("method", RENDERERS)
+    @pytest.mark.parametrize("kind", ["paragraph", "item", "new item", "cell", "row"])
+    def test_node_on_its_own(self, kind, method):
+        """A paragraph, list item, table cell or table row can be rendered on its own."""
+        output = getattr(_on_its_own(kind), method)()
+        assert "word" in str(output)
+
+    def test_node_on_its_own_output(self):
+        assert _on_its_own("paragraph").render_html() == "<p>A <em>word</em>.</p>\n"
+        assert _on_its_own("item").render_html() == "<li>\n<p>A <em>word</em>.</p>\n</li>\n"
+        # (an item with no list is taken to be in an ordered list, starting at 0)
+        assert _on_its_own("new item").render_commonmark() == "0.  A *word*.\n"
+        assert _on_its_own("cell").render_html() == "<td>A <em>word</em>.</td>"
+        assert _on_its_own("row").render_commonmark() == "| A *word*. | 2 |\n"
+
+    @pytest.mark.parametrize("method", RENDERERS)
+    def test_moved_table_parts(self, method):
+        """Table cells and rows can be moved out of their tables, or into other ones."""
+        doc = parse(
+            "| a | b |\n|:-|-:|\n| one | two |\n\n| x |\n|:-:|\n| y |\n\n- item\n\n> quote\n",
+            extensions=["table"],
+        )
+        wide, narrow, items, quote = doc.children
+        narrow.first_child.append_child(wide.first_child.last_child)
+        items.first_child.append_child(wide.last_child.first_child)
+        quote.append_child(wide.last_child)
+        output = str(getattr(doc, method)())
+        assert all(word in output for word in ["one", "two", "b", "x", "y", "item", "quote"])
+
+    def test_moved_cell_past_the_columns_of_its_table(self):
+        """A cell that's moved past the columns of a table has no alignment."""
+        doc = parse("| a | b |\n|:-|-:|\n\n| x |\n|:-:|\n", extensions=["table"])
+        wide, narrow = doc.children
+        narrow.first_child.append_child(wide.first_child.last_child)
+        assert '<th align="center">x</th>\n<th>b</th>\n' in doc.render_html()
+
+    def test_new_footnote_reference(self):
+        """A footnote reference with no definition is labeled with its own text."""
+        para = parse("a\n").first_child
+        reference = Node.new(NodeType.FOOTNOTE_REFERENCE)
+        reference.literal = "note"
+        para.append_child(reference)
+        assert para.render_html() == (
+            '<p>a<sup class="footnote-ref"><a href="#fn-note" id="fnref-note" '
+            "data-footnote-ref>note</a></sup></p>\n"
+        )
+        assert para.render_commonmark() == "a[^note]\n"
+        assert para.render_plaintext() == "a[^note]\n"
+        for method in RENDERERS:
+            getattr(para, method)()
+
+    @pytest.mark.parametrize(
+        "text, latex, commonmark",
+        [
+            ("<http://x.y>\n", "\\href{http://x.y}{http://x.yz}\n", "[http://x.yz](http://x.y)\n"),
+            # (the link is an autolink if all of its text is its URL)
+            ("[http://x.y](http://x.yz)\n", "\\url{http://x.yz}\n", "<http://x.yz>\n"),
+        ],
+    )
+    def test_text_nodes_in_a_link(self, text, latex, commonmark):
+        """The text nodes of a link are left as they are when it's rendered."""
+        # (the LaTeX and CommonMark renderers merged them, to see whether the link is an
+        # autolink, which freed all but the first)
+        doc = parse(text)
+        link = doc.first_child.first_child
+        extra = Node.new(NodeType.TEXT)
+        extra.literal = "z"
+        link.append_child(extra)
+        assert doc.render_latex() == latex
+        assert [child.literal for child in link.children] == ["http://x.y", "z"]
+        assert doc.render_commonmark() == commonmark
+        assert [child.literal for child in link.children] == ["http://x.y", "z"]
+        junk = _reuse_freed_memory()
+        assert extra.literal == "z"
+        assert extra.parent == link
+        assert len(junk) == 200
+
+    @pytest.mark.parametrize("edit", ["unlink", "move"])
+    def test_inline_nodes_keep_their_text(self, edit):
+        """Inline nodes moved out of a tree keep their text once the tree is freed."""
+        # (the parser left their text pointing into that of their paragraph, which was freed
+        # with the tree)
+        para = parse("A text, <b>html</b> and *more text*.\n").first_child
+        nodes = list(para.children)
+        other = parse("b\n").first_child
+        for node in nodes:
+            if edit == "unlink":
+                node.unlink()
+            else:
+                other.append_child(node)
+        del para
+        junk = _reuse_freed_memory()
+        assert "".join(node.render_html(unsafe=True) for node in nodes) == (
+            "A text, <b>html</b> and <em>more text</em>."
+        )
+        if edit == "move":
+            assert other.render_commonmark() == "bA text, <b>html</b> and *more text*.\n"
+        assert len(junk) == 200
+
+    @pytest.mark.parametrize("edit", ["unlink", "move", "move definition", "replace"])
+    def test_footnote_reference_keeps_its_definition(self, edit):
+        """A footnote reference keeps alive the tree that its definition is in."""
+        # (the definition used to be freed with its tree, which the reference wasn't in)
+        doc = parse("a[^1]\n\n[^1]: The note.\n", footnotes=True)
+        other = parse("b\n")
+        para, definition = doc.first_child, doc.last_child
+        if edit == "unlink":
+            para.unlink()
+        elif edit == "move":
+            other.append_child(para)
+        elif edit == "move definition":
+            other.append_child(definition)
+        else:
+            other.first_child.replace(para)
+        del doc, other, definition
+        junk = _reuse_freed_memory()
+        assert para.render_html() == (
+            '<p>a<sup class="footnote-ref"><a href="#fn-1" id="fnref-1" '
+            "data-footnote-ref>1</a></sup></p>\n"
+        )
+        assert para.render_commonmark() == "a[^1]\n"
+        assert para.to_dict()["children"][1]["label"] == "1"
+        assert len(junk) == 200
+
+    def test_footnote_trees_are_freed(self):
+        """Trees that keep each other alive, for their footnotes, are freed once unused."""
+        before = _trees()
+        doc = parse("a[^1]\n\n[^1]: The note.\n", footnotes=True)
+        other = parse("b\n")
+        other.append_child(doc.first_child)
+        assert _trees() == before + 2
+        del doc
+        assert _trees() == before + 2
+        del other
+        assert _trees() == before
+
+    def test_trees_without_footnotes_are_freed(self):
+        """A tree that a node (with no footnotes) moved out of is freed once unused."""
+        before = _trees()
+        doc = parse("a\n\nb[^1]\n\n[^1]: The note.\n", footnotes=True)
+        other = parse("b\n")
+        other.append_child(doc.first_child)
+        del doc
+        assert _trees() == before + 1
 
 
 class TestNodeNew:
