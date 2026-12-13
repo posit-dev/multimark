@@ -63,7 +63,7 @@ MATHJAX = '<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.j
 @click.option(
     "-o",
     "--output",
-    type=click.File("w"),
+    type=click.File("w", encoding="utf-8"),
     help="Output file (stdout if omitted).",
 )
 @click.option(
@@ -174,7 +174,7 @@ def main(
     # (all of the files are read before anything is written, so a bad one stops the run)
     texts = [_read(path) for path in files]
     if output is None:
-        output = click.open_file("-", "w")
+        output = click.open_file("-", "w", encoding="utf-8")
 
     if extract:
         blocks = []
@@ -231,11 +231,13 @@ def main(
             output.write(result)
         else:
             targets[i].parent.mkdir(parents=True, exist_ok=True)
-            targets[i].write_text(result)
+            targets[i].write_text(result, encoding="utf-8")
 
 
 def _read(path: str) -> str:
-    with click.open_file(path) as file:
+    # (the Markdown is read as UTF-8 whatever the locale's encoding, and the output is
+    # written as UTF-8, so that Windows reads and writes the same text as other systems)
+    with click.open_file(path, encoding="utf-8") as file:
         try:
             return file.read()
         except UnicodeDecodeError as error:
