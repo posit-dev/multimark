@@ -17,6 +17,7 @@ import string
 import unicodedata
 from typing import Sequence
 
+from multimark._cmark import _check_extensions
 from multimark._node import Node, NodeType, parse
 
 # Blocks that hold other blocks: the block being written is found by going down
@@ -154,6 +155,7 @@ def heal(text: str, *, extensions: Sequence[str] = (), footnotes: bool = False) 
     """
     if not isinstance(text, str):
         raise TypeError(f"Expected str, got {type(text).__name__}")
+    extensions = _check_extensions(extensions)
 
     while True:
         healed = _heal(text, extensions, footnotes)

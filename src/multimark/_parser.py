@@ -5,8 +5,8 @@ from typing import Sequence
 from multimark._binding import ffi, lib
 from multimark._cmark import (
     MathRenderer,
-    VALID_EXTENSIONS,
     _build_options,
+    _check_extensions,
     _check_math_renderer,
     _get_extension,
     _render_html,
@@ -70,24 +70,19 @@ class Parser:
         extensions: Sequence[str] = (),
         options: int = 0,
     ) -> None:
+        # (set first, so that `__del__` has nothing to free if the arguments are bad)
+        self._node = ffi.NULL
+        self._parser = ffi.NULL
         self._opts = _build_options(
             options, hardbreaks, smart, normalize, False, unsafe, footnotes
         )
-        self._extensions = list(extensions)
+        self._extensions = _check_extensions(extensions)
         self._finished = False
-        self._node = ffi.NULL
         self._parser = lib.cmark_parser_new(self._opts)
         if self._parser == ffi.NULL:
             raise MemoryError("Failed to create parser")
 
         for ext_name in self._extensions:
-            if ext_name not in VALID_EXTENSIONS:
-                lib.cmark_parser_free(self._parser)
-                self._parser = ffi.NULL
-                raise ValueError(
-                    f"Unknown extension: {ext_name!r}. "
-                    f"Valid extensions: {sorted(VALID_EXTENSIONS)}"
-                )
             lib.cmark_parser_attach_syntax_extension(
                 self._parser, _get_extension(ext_name)
             )
