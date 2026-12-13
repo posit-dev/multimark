@@ -427,3 +427,94 @@ class TestManyFiles:
         # (the exit status is 1 if none of the files has a code block)
         result = split_runner.invoke(main, ["--extract-code", "r2.md", "docs/a.md"])
         assert result.exit_code == 1
+
+
+def _head(page):
+    return page[page.index("<head>") : page.index("</head>")]
+
+
+class TestStandalone:
+    def test_page(self, runner):
+        result = runner.invoke(main, ["-s"], input="# Hello *world*\n\nText.\n")
+        assert result.exit_code == 0
+        assert result.output == (
+            "<!DOCTYPE html>\n"
+            "<html>\n"
+            "<head>\n"
+            '<meta charset="utf-8">\n'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+            "<title>Hello world</title>\n"
+            "</head>\n"
+            "<body>\n"
+            "<h1>Hello <em>world</em></h1>\n"
+            "<p>Text.</p>\n"
+            "</body>\n"
+            "</html>\n"
+        )
+
+    def test_title_is_the_first_level_1_heading(self, runner):
+        md = "Intro\n\n## Overview\n\n#\n\nThe *main*\ntitle\n=====\n\n# Second\n"
+        result = runner.invoke(main, ["--standalone"], input=md)
+        assert result.exit_code == 0
+        assert "<title>The main title</title>" in result.output
+
+    def test_title_from_file_name(self, runner, tmp_path):
+        notes = tmp_path / "release-notes.md"
+        notes.write_text("## Changes\n")
+        result = runner.invoke(main, ["-s", str(notes)])
+        assert "<title>release-notes</title>" in result.output
+        result = runner.invoke(main, ["-s"], input="## Changes\n")
+        assert "<title>Untitled</title>" in result.output
+
+    def test_title_is_escaped(self, runner):
+        result = runner.invoke(main, ["-s"], input="# Fish &amp; *Chips* `<b>`\n")
+        assert "<title>Fish &amp; Chips &lt;b&gt;</title>" in result.output
+
+    def test_title_with_smart_and_partial(self, runner):
+        result = runner.invoke(main, ["-s", "--smart"], input='# "Hi" -- there\n')
+        assert "<title>\u201cHi\u201d \u2013 there</title>" in result.output
+        result = runner.invoke(main, ["-s", "--partial"], input="# Plan **in prog")
+        assert "<title>Plan in prog</title>" in result.output
+        assert "<h1>Plan <strong>in prog</strong></h1>" in result.output
+
+    def test_css(self, runner):
+        args = ["-s", "--css", "style.css", "--css", "https://x.org/a.css?v=1&min"]
+        result = runner.invoke(main, args, input="Hi\n")
+        assert result.exit_code == 0
+        assert _head(result.output).endswith(
+            "<title>Untitled</title>\n"
+            '<link rel="stylesheet" href="style.css">\n'
+            '<link rel="stylesheet" href="https://x.org/a.css?v=1&amp;min">\n'
+        )
+
+    def test_mathjax_only_for_math(self, runner):
+        script = '<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js">'
+        for md in ("Euler: $e^{i\\pi} + 1 = 0$\n", "> - $$\\sum_i x_i$$\n"):
+            result = runner.invoke(main, ["-s", "-e", "math"], input=md)
+            assert result.exit_code == 0
+            assert script in _head(result.output)
+        # (not for a page without math, or when math isn't on)
+        result = runner.invoke(main, ["-s", "-e", "math"], input="It costs $5.\n")
+        assert "<script" not in result.output
+        result = runner.invoke(main, ["-s"], input="$x$\n")
+        assert "<script" not in result.output
+
+    def test_errors(self, runner):
+        result = runner.invoke(main, ["-s", "--to", "latex"], input="# x\n")
+        assert result.exit_code == 2
+        assert "--standalone only works with --to html" in result.output
+        result = runner.invoke(main, ["--css", "style.css"], input="# x\n")
+        assert result.exit_code == 2
+        assert "--css only works with --standalone" in result.output
+
+    def test_many_files(self, runner, docs):
+        result = runner.invoke(main, ["-s", "docs/a.md", "docs/b.md", "-e", "table", "-d", "site"])
+        assert result.exit_code == 0
+        assert _tree("site") == ["a.html", "b.html"]
+        assert "<title>A</title>" in Path("site/a.html").read_text()
+        page = Path("site/b.html").read_text()
+        assert "<title>b</title>" in page
+        assert f"<body>\n{markdown_to_html(B_MD, extensions=['table'])}</body>" in page
+        # (to stdout, the pages are written one after another)
+        result = runner.invoke(main, ["-s", "docs/a.md", "docs/b.md"])
+        assert result.output.count("<!DOCTYPE html>") == 2

@@ -126,6 +126,45 @@ read as text stops the run, with nothing written. Two files that would be writte
 place, like `a.md` and `a.markdown`, stop it too. `-d` doesn't work with `-o`, with stdin, or with
 `--extract-code`.
 
+## Full HTML Pages
+
+The HTML that multimark writes is a fragment, for putting in a page or a template. With `-s` /
+`--standalone`, it writes a complete page instead, which a browser can open as it is:
+
+```bash
+echo '# Release *Notes*' | multimark -s --css style.css
+```
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release Notes</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Release <em>Notes</em></h1>
+</body>
+</html>
+```
+
+The page's title is the text of the document's first level-1 heading, without its markup. A
+document that doesn't have one is titled with the name of its file (`notes` for `notes.md`), or
+`Untitled` if it's from stdin.
+
+The page has no styles of its own. `--css` links it to a stylesheet, and can be repeated to link
+more than one. The URL is written as it's given, so for pages in subfolders (as `-d` can write),
+give a path from the site's root, like `/style.css`, or a full URL. That way, it's found from
+every page.
+
+With `-e math`, a page that has math loads [MathJax](https://www.mathjax.org) from a CDN to
+typeset it. So the math shows only when the page is opened online.
+
+`--standalone` works only with `--to html`. Given more than one file, it makes a page of each, so
+`multimark docs/*.md -s --css /style.css -d site` writes a page for each file in `docs`.
+
 ## Enabling Extensions
 
 Extensions are enabled with the `-e` / `--extension` flag. It can be repeated to
@@ -274,6 +313,10 @@ Options:
   -d, --output-dir DIRECTORY      Write each FILE's output to its own file in
                                   this directory, as a.md to a.html (keeping
                                   the subfolders that the FILEs are in).
+  -s, --standalone                Write a complete HTML page, titled with the
+                                  first level-1 heading (html only).
+  --css URL                       With --standalone, link the page to this
+                                  stylesheet (repeatable).
   -e, --extension [autolink|math|strikethrough|table|tagfilter|tasklist]
                                   Enable an extension (repeatable).
   --smart                         Use smart punctuation.
