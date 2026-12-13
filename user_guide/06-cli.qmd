@@ -4,7 +4,7 @@ guide-section: "Core Concepts"
 tags: [CLI, Tutorial]
 ---
 
-Multimark includes a command-line tool for quick Markdown conversions without writing Python code. It reads from a file or stdin and writes the rendered output to stdout or a file.
+Multimark includes a command-line tool for quick Markdown conversions without writing Python code. It reads from files or stdin and writes the rendered output to stdout, a file, or a directory of files.
 
 ## Basic Usage
 
@@ -83,6 +83,48 @@ Use `-o` / `--output` to write results to a file instead of stdout:
 ```bash
 multimark README.md --to html -o README.html
 ```
+
+## Converting Many Files
+
+Given more than one file, multimark renders each one on its own and writes the outputs one after
+another, to stdout or the file given with `-o`:
+
+```bash
+multimark intro.md setup.md --to plaintext
+```
+
+Since each file is rendered on its own, a link reference definition or footnote in one doesn't
+apply in another. To render several files as one document, join them first, as in
+`cat ch*.md | multimark`. With `--to json`, the output has a line for each file's tree, which
+makes it [JSON Lines](https://jsonlines.org).
+
+With `-d` / `--output-dir`, each file's output goes to a file of its own in that directory, named
+for the Markdown file, with the extension of the output format:
+
+```bash
+multimark docs/*.md -e table -d site
+```
+
+| Format | Extension |
+|--------|-----------|
+| `html` | `.html` |
+| `latex` | `.tex` |
+| `man` | `.man` |
+| `commonmark` | `.md` |
+| `xml` | `.xml` |
+| `plaintext` | `.txt` |
+| `json` | `.json` |
+
+The folders that the files are in are kept, under the one they all share. So with
+`multimark docs/**/*.md -d site`, `docs/index.md` is written to `site/index.html`, and
+`docs/guide/index.md` to `site/guide/index.html`. (`**` matches subfolders in zsh, and in bash
+after `shopt -s globstar`. On Windows, multimark expands `*` and `**` itself.) The directory and
+its subfolders are made as needed, and files already in them are overwritten.
+
+All of the files are read before anything is written, so a file that's missing or that can't be
+read as text stops the run, with nothing written. Two files that would be written to the same
+place, like `a.md` and `a.markdown`, stop it too. `-d` doesn't work with `-o`, with stdin, or with
+`--extract-code`.
 
 ## Enabling Extensions
 
@@ -179,16 +221,17 @@ be repeated, as in `--lang python --lang py`):
 multimark --extract-code --lang python reply.md > script.py
 ```
 
-If no block is found, nothing is written and the exit status is 1. A block that isn't closed
-(the end of a reply that was cut off, say) is still written, with a warning on stderr. `-e` and
-`--footnotes` apply to the parse, and the rendering options don't apply. The
+Given more than one file, multimark writes the code from each in turn. If no block is found,
+nothing is written and the exit status is 1. A block that isn't closed (the end of a reply that
+was cut off, say) is still written, with a warning on stderr that names its file and line. `-e`
+and `--footnotes` apply to the parse, and the rendering options don't apply. The
 [Extracting Code Blocks](12-extracting-code.qmd) guide covers `extract_code()`, the Python
 function behind it.
 
 ## Reading from stdin
 
-When no file argument is provided, multimark reads from stdin. This makes it easy to
-use in shell pipelines:
+When no file argument is provided, multimark reads from stdin (and a `-` among the files stands
+for stdin, too). This makes it easy to use in shell pipelines:
 
 ```bash
 curl -s https://example.com/README.md | multimark --to html > output.html
@@ -213,19 +256,24 @@ multimark --help
 ```
 
 ```
-Usage: multimark [OPTIONS] [FILE]
+Usage: multimark [OPTIONS] [FILES]...
 
   Convert CommonMark/GFM Markdown to various output formats.
 
-  Reads Markdown from FILE (or stdin if omitted) and writes the converted
-  output to stdout or the file specified by --output. With --to json, it
-  writes the syntax tree as JSON, in the mdast format of remark. With
-  --extract-code, it writes the code from the Markdown's code blocks instead.
+  Reads Markdown from each FILE (or stdin if there are none) and writes the
+  converted output to stdout or the file specified by --output, one FILE's
+  after another. With --output-dir, it writes each FILE's output to a file of
+  its own instead. With --to json, it writes the syntax tree as JSON, in the
+  mdast format of remark. With --extract-code, it writes the code from the
+  Markdown's code blocks instead.
 
 Options:
   -t, --to [html|latex|man|commonmark|xml|plaintext|json]
                                   Output format.
   -o, --output FILENAME           Output file (stdout if omitted).
+  -d, --output-dir DIRECTORY      Write each FILE's output to its own file in
+                                  this directory, as a.md to a.html (keeping
+                                  the subfolders that the FILEs are in).
   -e, --extension [autolink|math|strikethrough|table|tagfilter|tasklist]
                                   Enable an extension (repeatable).
   --smart                         Use smart punctuation.

@@ -1,8 +1,11 @@
+import json
+from pathlib import Path
+
 import pytest
 from click.testing import CliRunner
 
-from multimark._cli import RENDERERS, main
-from multimark import __version__
+from multimark._cli import RENDERERS, SUFFIXES, main
+from multimark import __version__, markdown_to_html
 
 
 @pytest.fixture
@@ -305,3 +308,122 @@ class TestExtractCode:
     def test_closed_blocks_dont_warn(self, split_runner):
         result = split_runner.invoke(main, ["--extract-code"], input=CODE_REPLY)
         assert result.stderr == ""
+
+
+A_MD = '# A\n\n"Hi" -- there\n'
+B_MD = "| x |\n|---|\n| 1 |\n"
+
+
+@pytest.fixture
+def docs(tmp_path, monkeypatch):
+    # (a docs folder with a subfolder, in the working directory)
+    monkeypatch.chdir(tmp_path)
+    Path("docs/guide").mkdir(parents=True)
+    Path("docs/a.md").write_text(A_MD)
+    Path("docs/b.md").write_text(B_MD)
+    Path("docs/guide/a.md").write_text("# Guide\n")
+
+
+def _tree(folder):
+    return sorted(path.relative_to(folder).as_posix() for path in Path(folder).rglob("*.*"))
+
+
+class TestManyFiles:
+    def test_outputs_in_order(self, runner, docs):
+        result = runner.invoke(main, ["docs/b.md", "docs/a.md", "--smart", "-e", "table"])
+        assert result.exit_code == 0
+        assert result.output == (
+            markdown_to_html(B_MD, extensions=["table"], smart=True)
+            + markdown_to_html(A_MD, extensions=["table"], smart=True)
+        )
+        assert "<table>" in result.output and "\u201cHi\u201d" in result.output
+
+    def test_stdin_among_files(self, runner, docs):
+        result = runner.invoke(main, ["docs/guide/a.md", "-", "docs/guide/a.md"], input="*x*\n")
+        assert result.exit_code == 0
+        assert result.output == "<h1>Guide</h1>\n<p><em>x</em></p>\n<h1>Guide</h1>\n"
+
+    def test_json_lines(self, runner, docs):
+        result = runner.invoke(main, ["--to", "json", "docs/a.md", "docs/guide/a.md"])
+        assert result.exit_code == 0
+        trees = [json.loads(line) for line in result.output.splitlines()]
+        assert [tree["children"][0]["children"][0]["value"] for tree in trees] == ["A", "Guide"]
+
+    def test_output_dir(self, runner, docs):
+        result = runner.invoke(main, ["docs/a.md", "docs/b.md", "-e", "table", "-d", "site"])
+        assert result.exit_code == 0
+        assert result.output == ""
+        assert _tree("site") == ["a.html", "b.html"]
+        assert Path("site/b.html").read_text() == markdown_to_html(B_MD, extensions=["table"])
+
+    def test_output_dir_keeps_subfolders(self, runner, docs):
+        args = ["docs/a.md", "docs/b.md", "docs/guide/a.md", "-d", "out/site"]
+        result = runner.invoke(main, args)
+        assert result.exit_code == 0
+        assert _tree("out/site") == ["a.html", "b.html", "guide/a.html"]
+        assert Path("out/site/guide/a.html").read_text() == "<h1>Guide</h1>\n"
+        # (the subfolders are the ones under the folder that the files share)
+        result = runner.invoke(main, ["docs/guide/a.md", "-d", "site"])
+        assert _tree("site") == ["a.html"]
+        args = [str(Path("docs/guide/a.md").absolute()), "docs/b.md", "-d", "site2"]
+        result = runner.invoke(main, args)
+        assert _tree("site2") == ["b.html", "guide/a.html"]
+
+    @pytest.mark.parametrize("format", list(RENDERERS))
+    def test_output_dir_formats(self, runner, docs, format):
+        result = runner.invoke(main, ["--to", format, "docs/a.md", "-d", "site"])
+        assert result.exit_code == 0
+        assert _tree("site") == ["a" + SUFFIXES[format]]
+        expected = RENDERERS[format](A_MD)
+        assert Path("site", "a" + SUFFIXES[format]).read_text() == (
+            expected + "\n" if format == "json" else expected
+        )
+
+    def test_output_dir_errors(self, runner, docs):
+        cases = [
+            (["docs/a.md", "-d", "site", "-o", "out.html"], "--output and --output-dir"),
+            (["-d", "site"], "can't take stdin"),
+            (["docs/a.md", "-", "-d", "site"], "can't take stdin"),
+            (["docs/a.md", "--extract-code", "-d", "site"], "doesn't work with --extract-code"),
+        ]
+        for args, message in cases:
+            result = runner.invoke(main, args, input="# x\n")
+            assert result.exit_code == 2
+            assert message in result.output
+        assert not Path("site").exists() and not Path("out.html").exists()
+
+    def test_output_dir_same_path_twice(self, runner, docs):
+        Path("docs/a.markdown").write_text("x\n")
+        result = runner.invoke(main, ["docs/a.md", "docs/a.markdown", "-d", "site"])
+        assert result.exit_code == 2
+        target = Path("site", "a.html")
+        assert f"docs/a.md and docs/a.markdown would both be written to {target}" in result.output
+        assert not Path("site").exists()
+
+    def test_missing_file_or_directory(self, runner, docs):
+        result = runner.invoke(main, ["docs/a.md", "nope.md"])
+        assert result.exit_code == 2
+        assert "'nope.md' does not exist" in result.output
+        result = runner.invoke(main, ["docs"])
+        assert result.exit_code == 2
+        assert "'docs' is a directory" in result.output
+
+    def test_file_that_isnt_text(self, runner, docs):
+        # (bytes that neither UTF-8 nor Windows' cp1252 can decode)
+        Path("logo.png").write_bytes(b"\x81\x8dPNG\xff")
+        result = runner.invoke(main, ["docs/a.md", "logo.png", "-d", "site"])
+        assert result.exit_code == 1
+        assert "'logo.png'" in result.output
+        assert not Path("site").exists()
+
+    def test_extract_code(self, split_runner, docs):
+        Path("r1.md").write_text("```sh\nls\n```\n")
+        Path("r2.md").write_text("No code.\n")
+        Path("r3.md").write_text("Then:\n\n```python\nprint(1")
+        result = split_runner.invoke(main, ["--extract-code", "r1.md", "r2.md", "r3.md"])
+        assert result.exit_code == 0
+        assert result.stdout == "ls\n\nprint(1\n"
+        assert "line 3 of r3.md isn't closed" in result.stderr
+        # (the exit status is 1 if none of the files has a code block)
+        result = split_runner.invoke(main, ["--extract-code", "r2.md", "docs/a.md"])
+        assert result.exit_code == 1
