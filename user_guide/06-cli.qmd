@@ -112,6 +112,7 @@ Several flags control how the Markdown is parsed and rendered:
 | `--sourcepos` | Add source position attributes (html and xml only) |
 | `--footnotes` | Enable footnote syntax |
 | `--width` | Approximate wrapping column (latex, man, commonmark, plaintext; `0` disables wrapping) |
+| `--partial` | Close the Markdown left open at the end of a partial document before rendering |
 
 For plaintext, `--hardbreaks` disables width-based wrapping. Raw HTML blocks and
 their contents are always omitted, even with `--unsafe`. Lists and some GFM
@@ -134,6 +135,22 @@ echo '<div>raw</div>' | multimark --unsafe
 ```html
 <div>raw</div>
 ```
+
+`--partial` is for a document that was cut off, like an LLM's reply that hit its token limit or
+was stopped partway. The markup left open at its end is closed first, so a bold phrase that was
+cut off shows as bold, rather than with its opening `**`:
+
+```bash
+echo 'The fix is to **restart the server' | multimark --partial
+```
+
+```html
+<p>The fix is to <strong>restart the server</strong></p>
+```
+
+Only render a document with `--partial` if it really was cut off, since in a finished one,
+whatever is left open is meant to show as text. The
+[Streaming LLM Output](11-streaming.qmd) guide covers what's closed.
 
 ## Extracting Code
 
@@ -219,6 +236,9 @@ Options:
   --footnotes                     Enable footnote parsing.
   --width INTEGER                 Wrap output at this column width
                                   (latex/man/commonmark/plaintext only).
+  --partial                       Close the Markdown left open at the end of a
+                                  partial document (like an LLM's reply that
+                                  was cut off) before rendering.
   --extract-code                  Write the code in the code blocks instead of
                                   rendering (blank lines between blocks).
                                   Exits with status 1 if there aren't any.

@@ -65,6 +65,12 @@ RENDERERS = {
     help="Wrap output at this column width (latex/man/commonmark/plaintext only).",
 )
 @click.option(
+    "--partial",
+    is_flag=True,
+    help="Close the Markdown left open at the end of a partial document (like an LLM's "
+    "reply that was cut off) before rendering.",
+)
+@click.option(
     "--extract-code",
     "extract",
     is_flag=True,
@@ -90,6 +96,7 @@ def main(
     sourcepos: bool,
     footnotes: bool,
     width: int,
+    partial: bool,
     extract: bool,
     langs: tuple[str, ...],
 ) -> None:
@@ -121,11 +128,12 @@ def main(
 
     renderer = RENDERERS[format]
     kwargs: dict = dict(
-        extensions=list(extensions) or None,
+        extensions=list(extensions),
         smart=smart,
         unsafe=unsafe,
         hardbreaks=hardbreaks,
         footnotes=footnotes,
+        partial=partial,
     )
 
     # sourcepos is only supported by html and xml renderers

@@ -27,7 +27,7 @@ class Parser:
     smart
         Enable smart punctuation. Default `False`.
     normalize
-        Consolidate adjacent text nodes. Default `False`.
+        Has no effect (cmark-gfm always merges adjacent text nodes). Default `False`.
     unsafe
         Allow raw HTML passthrough. Default `False`.
     footnotes

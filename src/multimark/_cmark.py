@@ -268,8 +268,8 @@ def markdown_to_html(
         and `...` to ellipses. By default, this is `False`.
 
     normalize : bool
-        Consolidate adjacent text nodes in the parsed AST before rendering. This can
-        produce slightly cleaner output in edge cases. By default, this is `False`.
+        Has no effect, and is kept for compatibility: cmark-gfm always merges adjacent
+        text nodes as it parses. By default, this is `False`.
 
     sourcepos : bool
         Include `data-sourcepos` attributes on block-level HTML elements indicating
@@ -472,7 +472,8 @@ def markdown_to_xml(
         and `...` to ellipses. By default, this is `False`.
 
     normalize : bool
-        Consolidate adjacent text nodes in the parsed AST. By default, this is `False`.
+        Has no effect, and is kept for compatibility: cmark-gfm always merges adjacent
+        text nodes as it parses. By default, this is `False`.
 
     sourcepos : bool
         Include `sourcepos` attributes on elements indicating their line/column
@@ -607,7 +608,8 @@ def markdown_to_latex(
         and `...` to ellipses. By default, this is `False`.
 
     normalize : bool
-        Consolidate adjacent text nodes in the parsed AST. By default, this is `False`.
+        Has no effect, and is kept for compatibility: cmark-gfm always merges adjacent
+        text nodes as it parses. By default, this is `False`.
 
     unsafe : bool
         Allow raw HTML to pass through. Since LaTeX is the target format, raw HTML is
@@ -756,7 +758,8 @@ def markdown_to_man(
         and `...` to ellipses. By default, this is `False`.
 
     normalize : bool
-        Consolidate adjacent text nodes in the parsed AST. By default, this is `False`.
+        Has no effect, and is kept for compatibility: cmark-gfm always merges adjacent
+        text nodes as it parses. By default, this is `False`.
 
     unsafe : bool
         Allow raw HTML to pass through. Since groff is the target format, raw HTML is
@@ -900,7 +903,8 @@ def markdown_to_commonmark(
         and `...` to ellipses. By default, this is `False`.
 
     normalize : bool
-        Consolidate adjacent text nodes in the parsed AST. By default, this is `False`.
+        Has no effect, and is kept for compatibility: cmark-gfm always merges adjacent
+        text nodes as it parses. By default, this is `False`.
 
     unsafe : bool
         Allow raw HTML to pass through. By default, this is `False`, which replaces raw
@@ -1051,7 +1055,8 @@ def markdown_to_plaintext(
         and `...` to ellipses. By default, this is `False`.
 
     normalize : bool
-        Consolidate adjacent text nodes in the parsed AST. By default, this is `False`.
+        Has no effect, and is kept for compatibility: cmark-gfm always merges adjacent
+        text nodes as it parses. By default, this is `False`.
 
     unsafe : bool
         Raw HTML is always omitted, regardless of this flag. By default, this is

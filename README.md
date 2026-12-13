@@ -305,7 +305,7 @@ Every renderer accepts:
 - **`smart`**: smart punctuation
 - **`hardbreaks`**: render soft breaks as `<br>`
 - **`unsafe`**: allow raw HTML (no effect on plaintext output)
-- **`normalize`**: consolidate adjacent text nodes
+- **`normalize`**: no effect, kept for compatibility (cmark-gfm always merges adjacent text nodes)
 - **`footnotes`**: enable footnote syntax
 - **`url_filter`**: a function that keeps, rewrites, or drops each link and image URL
 - **`partial`**: close what a partial document leaves open, for streaming
