@@ -4,6 +4,7 @@ import html
 import os
 import sys
 from pathlib import Path
+from typing import Callable
 
 import click
 
@@ -23,7 +24,7 @@ from multimark import (
     VALID_EXTENSIONS,
 )
 
-RENDERERS = {
+RENDERERS: dict[str, Callable[..., str]] = {
     "html": markdown_to_html,
     "latex": markdown_to_latex,
     "man": markdown_to_man,
@@ -160,6 +161,7 @@ def main(
         raise click.UsageError("--css only works with --standalone")
 
     files = files or ("-",)
+    targets: list[Path] = []
     if output_dir is not None:
         if output is not None:
             raise click.UsageError("--output and --output-dir can't be used together")
