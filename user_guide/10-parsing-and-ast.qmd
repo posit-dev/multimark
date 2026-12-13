@@ -161,7 +161,9 @@ with Parser(extensions=["table"]) as p:
 ## GFM Extensions with the AST
 
 Extensions like tables, strikethrough, and task lists produce their own node types in
-the tree. These work with both `parse()` and `Parser`.
+the tree. These work with both `parse()` and `Parser`. `NodeType` doesn't name the types
+that tables and strikethrough add, so the `type` of their nodes is a plain `int`, but
+`type_string` names every node:
 
 ```{python}
 doc = parse(
