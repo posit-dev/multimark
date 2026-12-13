@@ -82,8 +82,9 @@ class Node:
 
     def __init__(self, ptr: Any, owner: object) -> None:
         self._ptr = ptr
-        # owner keeps the root node (and thus the whole C tree) alive.
-        # For root nodes, owner is the Parser or a ref-holding sentinel.
+        # The owner keeps the tree that the node is in alive: it's the `_ParseResult` of a
+        # parsed tree, or the root's own wrapper for a tree from `new()` or `unlink()`. It's
+        # changed when the node moves to another tree (see `_adopt()`).
         self._owner = owner
 
     @classmethod
@@ -138,6 +139,45 @@ class Node:
     def _check_alive(self):
         if self._ptr == ffi.NULL:
             raise ValueError("Node has been freed")
+
+    def _check_movable(self, other: Node) -> None:
+        """Raise if `other` can't be moved into or next to this node.
+
+        That's when it's this node, or one of its ancestors, which would end up inside
+        itself.
+        """
+        other._check_alive()
+        if other._ptr == self._ptr:
+            raise ValueError("Can't insert a node into or next to itself")
+        cur = lib.cmark_node_parent(self._ptr)
+        while cur != ffi.NULL:
+            if cur == other._ptr:
+                raise ValueError("Can't insert a node into a node that's inside it")
+            cur = lib.cmark_node_parent(cur)
+
+    def _adopt(self, owner: object) -> None:
+        """Give the wrappers of this node, and of the nodes under it, a new owner.
+
+        This is done when the node moves to another tree (or out of one), so that each
+        wrapper keeps alive the tree that its node is in now.
+        """
+        it = lib.cmark_iter_new(self._ptr)
+        if it == ffi.NULL:
+            raise MemoryError("Failed to create iterator")
+        try:
+            while True:
+                ev = lib.cmark_iter_next(it)
+                if ev == lib.CMARK_EVENT_DONE:
+                    break
+                if ev != lib.CMARK_EVENT_ENTER:
+                    continue
+                addr = int(ffi.cast("uintptr_t", lib.cmark_iter_get_node(it)))
+                ref = Node._identity_map.get(addr)
+                node = None if ref is None else ref()
+                if node is not None:
+                    node._owner = owner
+        finally:
+            lib.cmark_iter_free(it)
 
     # -- Tree traversal --
 
@@ -420,57 +460,60 @@ class Node:
     # -- Mutation --
 
     def unlink(self) -> None:
-        """Remove this node from its parent tree."""
+        """Remove this node from its parent tree (a node with no parent is left as it is)."""
         self._check_alive()
+        if lib.cmark_node_parent(self._ptr) == ffi.NULL:
+            return
         lib.cmark_node_unlink(self._ptr)
-        # After unlinking, this node owns itself
-        self._owner = self
+        # After unlinking, this node is the root of a tree of its own
+        self._adopt(self)
 
     def insert_before(self, sibling: Node) -> None:
         """Insert *sibling* as the node immediately before this one."""
         self._check_alive()
-        sibling._check_alive()
+        self._check_movable(sibling)
         rc = lib.cmark_node_insert_before(self._ptr, sibling._ptr)
         if rc == 0:
             raise ValueError("Failed to insert node before")
-        sibling._owner = self._owner
+        sibling._adopt(self._owner)
 
     def insert_after(self, sibling: Node) -> None:
         """Insert *sibling* as the node immediately after this one."""
         self._check_alive()
-        sibling._check_alive()
+        self._check_movable(sibling)
         rc = lib.cmark_node_insert_after(self._ptr, sibling._ptr)
         if rc == 0:
             raise ValueError("Failed to insert node after")
-        sibling._owner = self._owner
+        sibling._adopt(self._owner)
 
     def append_child(self, child: Node) -> None:
         """Append *child* as the last child of this node."""
         self._check_alive()
-        child._check_alive()
+        self._check_movable(child)
         rc = lib.cmark_node_append_child(self._ptr, child._ptr)
         if rc == 0:
             raise ValueError("Failed to append child")
-        child._owner = self._owner
+        child._adopt(self._owner)
 
     def prepend_child(self, child: Node) -> None:
         """Prepend *child* as the first child of this node."""
         self._check_alive()
-        child._check_alive()
+        self._check_movable(child)
         rc = lib.cmark_node_prepend_child(self._ptr, child._ptr)
         if rc == 0:
             raise ValueError("Failed to prepend child")
-        child._owner = self._owner
+        child._adopt(self._owner)
 
     def replace(self, new_node: Node) -> None:
         """Replace this node in the tree with *new_node*."""
         self._check_alive()
-        new_node._check_alive()
+        self._check_movable(new_node)
         rc = lib.cmark_node_replace(self._ptr, new_node._ptr)
         if rc == 0:
             raise ValueError("Failed to replace node")
-        new_node._owner = self._owner
-        self._owner = self  # detached now
+        new_node._adopt(self._owner)
+        # (this node is the root of a tree of its own now)
+        self._adopt(self)
 
     # -- Rendering --
 
