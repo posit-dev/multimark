@@ -7,6 +7,7 @@ from click.testing import CliRunner
 from spec_parser import load_fixtures
 
 from multimark import Node, NodeType, Options, markdown_to_html, markdown_to_json, parse
+from multimark import _mdast
 from multimark._binding import lib
 from multimark._cli import main
 from multimark._mdast import _dumps_iteratively, _ends_with_blank_line, _item_spread
@@ -669,6 +670,27 @@ def test_custom_inline_nodes_give_their_children():
     custom.append_child(emphasis.first_child)
     # (the text that the custom node held is merged with the text around it)
     assert paragraph.to_dict() == _paragraph(_text("a b c"))
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_new_nodes_of_extension_types(first, monkeypatch):
+    """A node that `Node.new()` makes with the type of an extension's node isn't the extension's."""
+    # (cmark renders it as an unknown node, with no extension's data, so it gives its children,
+    # and it has none; it used to crash, or, if it came first, make the extension's own nodes
+    # of its type give their children too)
+    text = "| a |\n| - |\n| ~~b~~ |\n"
+    doc = parse(text, extensions=["table", "strikethrough"])
+    kinds = {node.type_string: node.type for event, node in doc.walk() if event == "enter"}
+    if first:
+        monkeypatch.setattr(_mdast, "_extension_types", {})
+    else:
+        doc.to_dict()
+    for name in ["table", "table_row", "table_cell", "strikethrough"]:
+        assert Node.new(kinds[name]).to_dict() == {"type": "root", "children": []}
+    doc.append_child(Node.new(kinds["table"]))
+    assert [node["type"] for node in _nodes(doc.to_dict())] == [
+        "root", "table", "tableRow", "tableCell", "text", "tableRow", "tableCell", "delete", "text"
+    ]
 
 
 def test_detached_node():
