@@ -151,16 +151,14 @@ static bool is_autolink(cmark_node *node) {
   if (link_text == NULL) {
     return false;
   }
-  cmark_consolidate_text_nodes(link_text);
   realurl = (char *)url->data;
   realurllen = url->len;
   if (strncmp(realurl, "mailto:", 7) == 0) {
     realurl += 7;
     realurllen -= 7;
   }
-  return (realurllen == link_text->as.literal.len &&
-          strncmp(realurl, (char *)link_text->as.literal.data,
-                  link_text->as.literal.len) == 0);
+  // multimark: compared without consolidating the text nodes, which freed them
+  return cmark_node_text_run_equals(link_text, realurl, (size_t)realurllen);
 }
 
 static int S_render_node(cmark_renderer *renderer, cmark_node *node,
@@ -184,16 +182,18 @@ static int S_render_node(cmark_renderer *renderer, cmark_node *node,
   // Don't adjust tight list status til we've started the list.
   // Otherwise we loose the blank line between a paragraph and
   // a following list.
+  // multimark: an item that's rendered on its own has no list (the getter
+  // gives 0 for one that's NULL)
   if (entering) {
     if (node->parent && node->parent->type == CMARK_NODE_ITEM) {
-      renderer->in_tight_list_item = node->parent->parent->as.list.tight;
+      renderer->in_tight_list_item = cmark_node_get_list_tight(node->parent->parent);
     }
   } else {
     if (node->type == CMARK_NODE_LIST) {
       renderer->in_tight_list_item =
         node->parent &&
         node->parent->type == CMARK_NODE_ITEM &&
-        node->parent->parent->as.list.tight;
+        cmark_node_get_list_tight(node->parent->parent);
     }
   }
 
@@ -473,8 +473,11 @@ static int S_render_node(cmark_renderer *renderer, cmark_node *node,
     if (entering) {
       LIT("[^");
 
-      char *footnote_label = renderer->mem->calloc(node->parent_footnote_def->as.literal.len + 1, sizeof(char));
-      memmove(footnote_label, node->parent_footnote_def->as.literal.data, node->parent_footnote_def->as.literal.len);
+      // multimark: a reference that wasn't parsed has no definition, so it's
+      // labeled with its own text
+      cmark_node *def = node->parent_footnote_def ? node->parent_footnote_def : node;
+      char *footnote_label = renderer->mem->calloc(def->as.literal.len + 1, sizeof(char));
+      memmove(footnote_label, def->as.literal.data, def->as.literal.len);
 
       OUT(footnote_label, false, LITERAL);
       renderer->mem->free(footnote_label);

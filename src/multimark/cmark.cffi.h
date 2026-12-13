@@ -128,6 +128,7 @@ uint8_t *cmark_gfm_extensions_get_table_alignments(cmark_node *node);
 int cmark_gfm_extensions_get_table_row_is_header(cmark_node *node);
 _Bool cmark_gfm_extensions_get_tasklist_item_checked(cmark_node *node);
 cmark_node *cmark_node_parent_footnote_def(cmark_node *node);
+cmark_syntax_extension *cmark_node_get_syntax_extension(cmark_node *node);
 
 /* Node creation and mutation */
 cmark_node *cmark_node_new(cmark_node_type type);

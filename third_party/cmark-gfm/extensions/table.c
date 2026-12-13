@@ -135,8 +135,16 @@ static uint8_t get_cell_alignment(cmark_node *node) {
   if (!node || node->type != CMARK_NODE_TABLE_CELL)
     return 0;
 
-  const uint8_t *alignments = get_table_alignments(node->parent->parent);
+  // multimark: a cell that's not in a row of a table (one that's rendered on
+  // its own, or was moved) has no alignment, and nor does one past the end of
+  // the table's columns
+  if (!node->parent || node->parent->type != CMARK_NODE_TABLE_ROW)
+    return 0;
+  cmark_node *table = node->parent->parent;
+  const uint8_t *alignments = get_table_alignments(table);
   int i = node->as.cell_index;
+  if (!alignments || i < 0 || i >= get_n_table_columns(table))
+    return 0;
   return alignments[i];
 }
 
@@ -581,7 +589,11 @@ static void commonmark_render(cmark_syntax_extension *extension,
       renderer->out(renderer, node, " ", false, LITERAL);
     } else {
       renderer->out(renderer, node, " |", false, LITERAL);
-      if (((node_table_row *)node->parent->as.opaque)->is_header &&
+      // multimark: only a cell in a row of a table (not one that's rendered on
+      // its own, or was moved) ends the header row
+      if (cmark_gfm_extensions_get_table_row_is_header(node->parent) &&
+          node->parent->parent &&
+          node->parent->parent->type == CMARK_NODE_TABLE &&
           !node->next) {
         int i;
         uint8_t *alignments = get_table_alignments(node->parent->parent);

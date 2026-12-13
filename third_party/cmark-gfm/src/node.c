@@ -199,6 +199,25 @@ static void S_free_nodes(cmark_node *e) {
   }
 }
 
+bool cmark_node_text_run_equals(cmark_node *node, const char *s, size_t len) {
+  size_t pos = 0;
+  size_t n;
+
+  if (node->type != CMARK_NODE_TEXT) {
+    // (as upstream compared it, without consolidating)
+    n = (size_t)node->as.literal.len;
+    return n == len && (n == 0 || memcmp(node->as.literal.data, s, n) == 0);
+  }
+  for (; node != NULL && node->type == CMARK_NODE_TEXT; node = node->next) {
+    n = (size_t)node->as.literal.len;
+    if (n > len - pos || (n > 0 && memcmp(node->as.literal.data, s + pos, n) != 0)) {
+      return false;
+    }
+    pos += n;
+  }
+  return pos == len;
+}
+
 void cmark_node_free(cmark_node *node) {
   S_node_unlink(node);
   node->next = NULL;

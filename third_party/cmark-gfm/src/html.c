@@ -299,7 +299,9 @@ static int S_render_node(cmark_html_renderer *renderer, cmark_node *node,
         cmark_html_render_sourcepos(node, html, options);
         cmark_strbuf_putc(html, '>');
       } else {
-        if (parent->type == CMARK_NODE_FOOTNOTE_DEFINITION && node->next == NULL) {
+        // multimark: there's no parent for a paragraph rendered on its own
+        if (parent != NULL && parent->type == CMARK_NODE_FOOTNOTE_DEFINITION &&
+            node->next == NULL) {
           cmark_strbuf_putc(html, ' ');
           S_put_footnote_backref(renderer, html, parent);
         }
@@ -439,10 +441,13 @@ static int S_render_node(cmark_html_renderer *renderer, cmark_node *node,
 
   case CMARK_NODE_FOOTNOTE_REFERENCE:
     if (entering) {
+      // multimark: a reference that wasn't parsed has no definition, so it's
+      // labeled with its own text
+      cmark_node *def = node->parent_footnote_def ? node->parent_footnote_def : node;
       cmark_strbuf_puts(html, "<sup class=\"footnote-ref\"><a href=\"#fn-");
-      houdini_escape_href(html, node->parent_footnote_def->as.literal.data, node->parent_footnote_def->as.literal.len);
+      houdini_escape_href(html, def->as.literal.data, def->as.literal.len);
       cmark_strbuf_puts(html, "\" id=\"fnref-");
-      houdini_escape_href(html, node->parent_footnote_def->as.literal.data, node->parent_footnote_def->as.literal.len);
+      houdini_escape_href(html, def->as.literal.data, def->as.literal.len);
 
       if (node->footnote.ref_ix > 1) {
         char n[32];

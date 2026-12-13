@@ -17,6 +17,15 @@ from multimark._cmark import (
 from multimark._mdast import to_mdast
 
 
+_FOOTNOTE_TYPES = (lib.CMARK_NODE_FOOTNOTE_REFERENCE, lib.CMARK_NODE_FOOTNOTE_DEFINITION)
+_INLINE_LITERAL_TYPES = (
+    lib.CMARK_NODE_TEXT,
+    lib.CMARK_NODE_CODE,
+    lib.CMARK_NODE_HTML_INLINE,
+    lib.CMARK_NODE_FOOTNOTE_REFERENCE,
+)
+
+
 class NodeType(IntEnum):
     """CommonMark/GFM AST node types."""
 
@@ -80,11 +89,11 @@ class Node:
 
     __slots__ = ("_ptr", "_owner", "__weakref__")
 
-    def __init__(self, ptr: Any, owner: object) -> None:
+    def __init__(self, ptr: Any, owner: _Tree) -> None:
         self._ptr = ptr
         # The owner keeps the tree that the node is in alive: it's the `_ParseResult` of a
-        # parsed tree, or the root's own wrapper for a tree from `new()` or `unlink()`. It's
-        # changed when the node moves to another tree (see `_adopt()`).
+        # parsed tree, or a `_Tree` for one from `new()` or `unlink()`. It's changed when the
+        # node moves to another tree (see `_adopt()`).
         self._owner = owner
 
     @classmethod
@@ -129,9 +138,7 @@ class Node:
             raise MemoryError("Failed to create node")
         node = cls.__new__(cls)
         node._ptr = ptr
-
-        # Detached nodes own themselves; stored as a prevent-GC ref.
-        node._owner = node
+        node._owner = _Tree()
         addr = int(ffi.cast("uintptr_t", ptr))
         cls._identity_map[addr] = weakref.ref(node, lambda r: cls._identity_map.pop(addr, None))
         return node
@@ -155,12 +162,20 @@ class Node:
                 raise ValueError("Can't insert a node into a node that's inside it")
             cur = lib.cmark_node_parent(cur)
 
-    def _adopt(self, owner: object) -> None:
+    def _adopt(self, owner: _Tree) -> None:
         """Give the wrappers of this node, and of the nodes under it, a new owner.
 
         This is done when the node moves to another tree (or out of one), so that each
-        wrapper keeps alive the tree that its node is in now.
+        wrapper keeps alive the tree that its node is in now. If there's a footnote
+        reference or definition among the nodes, the old tree and the new one keep each
+        other alive, since a reference points to its definition, which may be in the other.
+
+        The parser leaves the literal of an inline node pointing into the text of the
+        paragraph (or heading, or cell) that it's in, so each inline node is given a copy
+        of its own: the node may now outlive that block.
         """
+        old = self._owner
+        footnotes = False
         it = lib.cmark_iter_new(self._ptr)
         if it == ffi.NULL:
             raise MemoryError("Failed to create iterator")
@@ -171,13 +186,23 @@ class Node:
                     break
                 if ev != lib.CMARK_EVENT_ENTER:
                     continue
-                addr = int(ffi.cast("uintptr_t", lib.cmark_iter_get_node(it)))
-                ref = Node._identity_map.get(addr)
+                ptr = lib.cmark_iter_get_node(it)
+                node_type = lib.cmark_node_get_type(ptr)
+                if node_type in _INLINE_LITERAL_TYPES:
+                    # (getting the literal makes the copy, as cmark needs one that ends in
+                    # a NUL byte)
+                    lib.cmark_node_get_literal(ptr)
+                if node_type in _FOOTNOTE_TYPES:
+                    footnotes = True
+                ref = Node._identity_map.get(int(ffi.cast("uintptr_t", ptr)))
                 node = None if ref is None else ref()
                 if node is not None:
                     node._owner = owner
         finally:
             lib.cmark_iter_free(it)
+        if footnotes and owner is not old:
+            owner._keep(old)
+            old._keep(owner)
 
     # -- Tree traversal --
 
@@ -465,8 +490,8 @@ class Node:
         if lib.cmark_node_parent(self._ptr) == ffi.NULL:
             return
         lib.cmark_node_unlink(self._ptr)
-        # After unlinking, this node is the root of a tree of its own
-        self._adopt(self)
+        # (this node is the root of a tree of its own now)
+        self._adopt(_Tree())
 
     def insert_before(self, sibling: Node) -> None:
         """Insert *sibling* as the node immediately before this one."""
@@ -513,7 +538,7 @@ class Node:
             raise ValueError("Failed to replace node")
         new_node._adopt(self._owner)
         # (this node is the root of a tree of its own now)
-        self._adopt(self)
+        self._adopt(_Tree())
 
     # -- Rendering --
 
@@ -726,12 +751,29 @@ def parse(
     return Node._wrap(node_ptr, owner)
 
 
-class _ParseResult:
-    """Ref-holding sentinel that frees the AST when garbage collected."""
+class _Tree:
+    """The owner of a tree of nodes, which the wrappers of the nodes keep alive."""
+
+    __slots__ = ("_kept",)
+
+    def __init__(self) -> None:
+        # (the other trees that this one keeps alive, since a footnote reference in one of
+        # them may point to a definition in the other; see `Node._adopt()`)
+        self._kept: set[_Tree] | None = None
+
+    def _keep(self, other: _Tree) -> None:
+        if self._kept is None:
+            self._kept = set()
+        self._kept.add(other)
+
+
+class _ParseResult(_Tree):
+    """The owner of a parsed tree, which frees it (and its parser) when garbage collected."""
 
     __slots__ = ("_node", "_parser")
 
     def __init__(self, node, parser):
+        super().__init__()
         self._node = node
         self._parser = parser
 
