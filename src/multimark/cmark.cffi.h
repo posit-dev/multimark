@@ -37,10 +37,12 @@ void free(void *ptr);
 
 /* multimark batch helpers (defined in _build_cmark.py set_source body).
    Parse+render a whole batch in one C loop so the GIL is released once per
-   call instead of once per document. Each outputs[i] is a malloc'd C string
-   the caller must free(). Returns the number rendered, or -1 on failure. */
+   call instead of once per document. Each document is parsed with the n_exts
+   extensions in exts. Each outputs[i] is a malloc'd C string the caller must
+   free(). Returns the number rendered, or -1 on failure. */
 int mm_render_html_batch(const char **inputs, size_t *lens, size_t n,
-                         int options, char **outputs);
+                         int options, cmark_syntax_extension **exts,
+                         size_t n_exts, char **outputs);
 
 /* Whether a block's last line was blank, as cmark recorded it while parsing (it's how
    cmark decides whether a list is tight). Also defined in the set_source body. */

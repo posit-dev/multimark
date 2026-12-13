@@ -212,9 +212,8 @@ markdown_to_json("A **bold** move")
 All of these parse the text with cmark-gfm, in C, so a reply of a few kilobytes renders in a
 fraction of a millisecond, with `partial=True` or without. That's fast enough to render the whole
 reply again after each chunk that streams in, which is the simplest way to show it. To render many
-documents at once, as in a conversation's
-history, `markdown_to_html_batch()` renders them in one call with the GIL released, across
-threads with `workers=` (it doesn't take `extensions=` yet). See [Performance](09-performance.qmd)
+documents at once, as in a conversation's history, `markdown_to_html_batch()` renders them in one
+call with the GIL released, across threads with `workers=`. See [Performance](09-performance.qmd)
 for the benchmarks.
 
 ## In the Browser

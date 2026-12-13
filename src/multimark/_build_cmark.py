@@ -48,22 +48,36 @@ ffi.set_source(
     /* Batch HTML renderer: parse + render + free a whole array of documents
        in a single C loop. Because this is one cffi boundary crossing, the GIL
        is released for the entire batch rather than once per document, and the
-       per-document Python-side dispatch overhead disappears. Each outputs[i]
+       per-document Python-side dispatch overhead disappears. Each document is
+       parsed with the n_exts extensions in exts attached, and rendered with
+       them (as cmark_parse_document does, but with extensions). Each outputs[i]
        is a malloc'd C string the caller frees; on failure returns -1 and any
        already-rendered outputs[i] are non-NULL for the caller to free. */
     int mm_render_html_batch(const char **inputs, size_t *lens, size_t n,
-                             int options, char **outputs) {
-        size_t i;
+                             int options, cmark_syntax_extension **exts,
+                             size_t n_exts, char **outputs) {
+        size_t i, j;
         for (i = 0; i < n; i++) {
             outputs[i] = (char *)0;
         }
         for (i = 0; i < n; i++) {
-            cmark_node *node = cmark_parse_document(inputs[i], lens[i], options);
-            if (node == (cmark_node *)0) {
+            cmark_parser *parser = cmark_parser_new(options);
+            if (parser == (cmark_parser *)0) {
                 return -1;
             }
-            char *html = cmark_render_html(node, options, (cmark_llist *)0);
+            for (j = 0; j < n_exts; j++) {
+                cmark_parser_attach_syntax_extension(parser, exts[j]);
+            }
+            cmark_parser_feed(parser, inputs[i], lens[i]);
+            cmark_node *node = cmark_parser_finish(parser);
+            if (node == (cmark_node *)0) {
+                cmark_parser_free(parser);
+                return -1;
+            }
+            char *html = cmark_render_html(node, options,
+                                           cmark_parser_get_syntax_extensions(parser));
             cmark_node_free(node);
+            cmark_parser_free(parser);
             if (html == (char *)0) {
                 return -1;
             }

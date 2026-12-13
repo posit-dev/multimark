@@ -11,6 +11,7 @@ from multimark import (
     markdown_to_xml,
     markdown_to_plaintext,
     markdown_to_json,
+    markdown_to_html_batch,
     Options,
     Parser,
     VALID_EXTENSIONS,
@@ -42,12 +43,17 @@ def _parser_xml(text, **kwargs):
         return parser.render_xml()
 
 
+def _batch_html(text, **kwargs):
+    return markdown_to_html_batch([text], **kwargs)
+
+
 # Everything that takes `extensions=` (each is called with the text, and returns something to
 # compare)
 EXTENSION_TAKERS = [
     *ALL_RENDERERS,
     _parse_xml,
     _parser_xml,
+    _batch_html,
     heal,
     extract_code,
     extract_tables,
