@@ -19,6 +19,7 @@ from multimark._cmark import (
     _MATH_NODE_TYPE,
     UrlFilter,
     _build_options,
+    _check_extensions,
     _filter_urls,
     _heal_partial,
     _math_tex,
@@ -214,12 +215,13 @@ def markdown_to_json(
         raise TypeError(f"`indent` must be an int or None, got {type(indent).__name__}")
     if indent is not None and indent < 0:
         raise ValueError(f"`indent` can't be negative, got {indent}")
+    extensions = _check_extensions(extensions)
 
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
     encoded = text.encode("utf-8")
-    tagfilter = bool(extensions) and "tagfilter" in extensions
+    tagfilter = "tagfilter" in extensions
 
     if extensions:
         node, parser = _parse_with_extensions(encoded, opts, extensions)

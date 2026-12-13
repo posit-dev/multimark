@@ -16,7 +16,7 @@ from html import escape
 from typing import TYPE_CHECKING, Any, Sequence
 
 from multimark._binding import ffi, lib
-from multimark._cmark import _MATH_NODE_TYPE, _math_tex, _render_html
+from multimark._cmark import _MATH_NODE_TYPE, _check_extensions, _math_tex, _render_html
 from multimark._mdast import _ALIGN
 from multimark._node import parse
 
@@ -322,7 +322,7 @@ def extract_tables(
     table.to_gt()
     ```
     """
-    exts = ("table", *(name for name in extensions if name != "table"))
+    exts = ("table", *(name for name in _check_extensions(extensions) if name != "table"))
     doc = parse(text, extensions=exts, footnotes=footnotes)
 
     # The tables, and the footnote references in them

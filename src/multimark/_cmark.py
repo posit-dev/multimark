@@ -37,6 +37,33 @@ def _get_extension(name: str):
         return ext
 
 
+def _check_extensions(extensions: Sequence[str] | None) -> list[str]:
+    """Check the names given as `extensions=`, and return them in a list (none for `None`)."""
+    if extensions is None:
+        return []
+    # (a string would otherwise be taken a character at a time)
+    if isinstance(extensions, str):
+        raise TypeError(
+            f"`extensions=` takes a list of extension names, like [{extensions!r}], "
+            "not a string"
+        )
+    try:
+        names = iter(extensions)
+    except TypeError:
+        raise TypeError(
+            f"`extensions=` takes a list of extension names, got {type(extensions).__name__}"
+        ) from None
+    names = list(names)
+    for name in names:
+        if not isinstance(name, str):
+            raise TypeError(f"Extension names must be strings, got {type(name).__name__}")
+        if name not in VALID_EXTENSIONS:
+            raise ValueError(
+                f"Unknown extension: {name!r}. Valid extensions: {sorted(VALID_EXTENSIONS)}"
+            )
+    return names
+
+
 def _build_options(
     options: int,
     hardbreaks: bool,
@@ -402,6 +429,7 @@ def markdown_to_html(
     )
     ```
     """
+    extensions = _check_extensions(extensions)
     _check_math_renderer(math_renderer, extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
@@ -534,6 +562,7 @@ def markdown_to_xml(
     markdown_to_xml("# Title\\n\\nBody text\\n", sourcepos=True)
     ```
     """
+    extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, sourcepos, unsafe, footnotes)
@@ -685,6 +714,7 @@ def markdown_to_latex(
     markdown_to_latex('"Hello," she said --- "goodbye."', smart=True)
     ```
     """
+    extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
@@ -828,6 +858,7 @@ def markdown_to_man(
     print(markdown_to_man(long_paragraph, width=72))
     ```
     """
+    extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
@@ -978,6 +1009,7 @@ def markdown_to_commonmark(
     print(markdown_to_commonmark(long_document, width=80))
     ```
     """
+    extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
@@ -1122,6 +1154,7 @@ def markdown_to_plaintext(
     markdown_to_plaintext("A paragraph with **bold** text. " * 5, width=72)
     ```
     """
+    extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)

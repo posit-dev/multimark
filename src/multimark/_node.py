@@ -8,8 +8,8 @@ from multimark._binding import ffi, lib
 from multimark._cmark import (
     _MATH_NODE_TYPE,
     MathRenderer,
-    VALID_EXTENSIONS,
     _build_options,
+    _check_extensions,
     _get_extension,
     _math_tex,
     _render_html,
@@ -648,19 +648,12 @@ def parse(
     """
     if not isinstance(text, str):
         raise TypeError(f"Expected str, got {type(text).__name__}")
+    extensions = _check_extensions(extensions)
 
     opts = _build_options(options, hardbreaks, smart, normalize, False, unsafe, footnotes)
     encoded = text.encode("utf-8")
 
     if extensions:
-        # Validate extension names
-        for ext_name in extensions:
-            if ext_name not in VALID_EXTENSIONS:
-                raise ValueError(
-                    f"Unknown extension: {ext_name!r}. "
-                    f"Valid extensions: {sorted(VALID_EXTENSIONS)}"
-                )
-
         parser_ptr = lib.cmark_parser_new(opts)
         if parser_ptr == ffi.NULL:
             raise MemoryError("Failed to create parser")
