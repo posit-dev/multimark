@@ -131,7 +131,8 @@ The checkboxes are rendered as `<input>` elements with `type="checkbox"` and a
 The `math` extension isn't part of GFM. It recognizes TeX math between dollar signs:
 `$...$` for inline math and `$$...$$` for display math. The HTML output uses the markup
 that [MathJax](https://www.mathjax.org) and [KaTeX](https://katex.org) look for, so the
-math is typeset once either library is loaded on the page.
+math is typeset once either library is loaded on the page. (On the command line,
+`multimark --standalone` writes a [full page](06-cli.qmd#full-html-pages) that loads MathJax.)
 
 ```{python}
 print(markdown_to_html(r"Euler: $e^{i\pi} + 1 = 0$, and $$\int_0^1 x\,dx = \tfrac{1}{2}$$", extensions=["math"]))
