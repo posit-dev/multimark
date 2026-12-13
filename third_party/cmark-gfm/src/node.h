@@ -165,6 +165,12 @@ CMARK_GFM_EXPORT bool cmark_node_can_contain_type(cmark_node *node, cmark_node_t
  */
 CMARK_GFM_EXPORT void cmark_enable_safety_checks(bool enable);
 
+// multimark addition: true if the text that starts at `node` is the `len` bytes
+// at `s`. For a text node, that's the text of the run of text nodes that it
+// starts, as if they were consolidated (which the renderers used to do when
+// checking for an autolink, freeing nodes that the caller may still be using).
+bool cmark_node_text_run_equals(cmark_node *node, const char *s, size_t len);
+
 #ifdef __cplusplus
 }
 #endif
