@@ -25,6 +25,7 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Text Processing :: Markup :: Markdown",
+    "Typing :: Typed",
 ]
 
 [project.scripts]
@@ -39,7 +40,7 @@ packages = ["multimark"]
 package-dir = {"" = "src"}
 
 [tool.setuptools.package-data]
-multimark = ["*.h"]
+multimark = ["*.h", "py.typed"]
 
 [tool.setuptools_scm]
 
@@ -62,6 +63,16 @@ skip = ""
 before-build = ""
 test-requires = ["pytest"]
 test-command = "python -m pytest {project}/tests -x --ignore={project}/tests/test_cli.py --ignore={project}/tests/test_threads.py"
+
+[tool.mypy]
+files = ["src/multimark"]
+check_untyped_defs = true
+
+# (the compiled cffi module has no stubs, and the table conversions import their libraries
+# only when they're called)
+[[tool.mypy.overrides]]
+module = ["multimark._binding", "pandas", "polars", "great_tables"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
