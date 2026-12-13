@@ -180,7 +180,6 @@ static link_type get_link_type(cmark_node *node) {
   if (title_len == 0) {
 
     link_text = node->first_child;
-    cmark_consolidate_text_nodes(link_text);
 
     if (!link_text)
       return NO_LINK;
@@ -192,9 +191,8 @@ static link_type get_link_type(cmark_node *node) {
       realurllen -= 7;
       isemail = true;
     }
-    if (realurllen == link_text->as.literal.len &&
-        strncmp(realurl, (char *)link_text->as.literal.data,
-                link_text->as.literal.len) == 0) {
+    // multimark: compared without consolidating the text nodes, which freed them
+    if (cmark_node_text_run_equals(link_text, realurl, (size_t)realurllen)) {
       if (isemail) {
         return EMAIL_AUTOLINK;
       } else {
