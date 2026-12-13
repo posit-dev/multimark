@@ -31,16 +31,18 @@ static int S_render_node(cmark_renderer *renderer, cmark_node *node,
   // Don't adjust tight list status til we've started the list.
   // Otherwise we loose the blank line between a paragraph and
   // a following list.
+  // multimark: an item that's rendered on its own has no list (the getter
+  // gives 0 for one that's NULL)
   if (entering) {
     if (node->parent && node->parent->type == CMARK_NODE_ITEM) {
-      renderer->in_tight_list_item = node->parent->parent->as.list.tight;
+      renderer->in_tight_list_item = cmark_node_get_list_tight(node->parent->parent);
     }
   } else {
     if (node->type == CMARK_NODE_LIST) {
       renderer->in_tight_list_item =
         node->parent &&
         node->parent->type == CMARK_NODE_ITEM &&
-        node->parent->parent->as.list.tight;
+        cmark_node_get_list_tight(node->parent->parent);
     }
   }
 
