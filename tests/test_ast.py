@@ -1,6 +1,14 @@
+import gc
+
 import pytest
 
 from multimark import parse, Node, NodeType, ListType, DelimType, Options
+
+
+def _reuse_freed_memory():
+    """Free what's unreachable, and make new trees that would reuse its memory."""
+    gc.collect()
+    return [parse("x " * 50 + "\n") for _ in range(200)]
 
 
 class TestParse:
@@ -515,6 +523,103 @@ class TestNodeMutation:
         html = doc.render_html()
         assert "<h2>New</h2>" in html
         assert "<h1>" not in html
+
+    @pytest.mark.parametrize("unlink_first", [False, True])
+    def test_moved_nodes_keep_their_tree(self, unlink_first):
+        """The nodes in a subtree that's moved to another tree keep that tree alive."""
+        # (they used to keep only the old tree alive, and read freed memory once the new one
+        # was freed)
+        a = parse("# A *few words*\n")
+        b = parse("para\n")
+        heading = a.first_child
+        emph = heading.last_child
+        if unlink_first:
+            heading.unlink()
+        b.append_child(heading)
+        del a, b, heading
+        junk = _reuse_freed_memory()
+        assert emph.first_child.literal == "few words"
+        assert emph.parent.parent.render_html() == "<p>para</p>\n<h1>A <em>few words</em></h1>\n"
+        assert len(junk) == 200
+
+    def test_replacing_node_keeps_its_tree(self):
+        """A node that replaces another keeps the tree that it's in now alive."""
+        doc = parse("# Old\n\nPara\n")
+        heading = doc.first_child
+        new_heading = Node.new(NodeType.HEADING)
+        text = Node.new(NodeType.TEXT)
+        text.literal = "New"
+        new_heading.append_child(text)
+        heading.replace(new_heading)
+        del doc, heading, new_heading
+        junk = _reuse_freed_memory()
+        assert text.parent.parent.render_html() == "<h1>New</h1>\n<p>Para</p>\n"
+        assert len(junk) == 200
+
+    def test_replaced_node_is_usable(self):
+        """A node that's replaced, and the nodes under it, can still be used."""
+        doc = parse("# A *few words*\n\nPara\n")
+        heading = doc.first_child
+        emph = heading.last_child
+        heading.replace(Node.new(NodeType.THEMATIC_BREAK))
+        del doc
+        junk = _reuse_freed_memory()
+        assert heading.parent is None
+        assert emph.parent == heading
+        assert heading.render_html() == "<h1>A <em>few words</em></h1>\n"
+        assert len(junk) == 200
+
+    def test_unlink_root(self):
+        """Unlinking a node with no parent leaves it as it is."""
+        # (unlinking the root of a parsed tree used to let the tree be freed while in use)
+        doc = parse("# A *few words*\n")
+        doc.unlink()
+        junk = _reuse_freed_memory()
+        assert doc.render_html() == "<h1>A <em>few words</em></h1>\n"
+        assert len(junk) == 200
+
+    def test_unwrap(self):
+        """A node can be replaced with one of its children."""
+        doc = parse("a **b** c\n")
+        strong = doc.first_child.first_child.next
+        strong.replace(strong.first_child)
+        assert doc.render_html() == "<p>a b c</p>\n"
+        assert strong.parent is None
+
+    def test_move_child_to_end(self):
+        """A child can be appended to its own parent, which moves it to the end."""
+        doc = parse("a *b* c\n")
+        para = doc.first_child
+        para.append_child(para.first_child)
+        assert doc.render_html() == "<p><em>b</em> ca </p>\n"
+
+    @pytest.mark.parametrize(
+        "method, target, other",
+        [
+            ("append_child", "inner", "inner"),
+            ("prepend_child", "inner", "inner"),
+            ("insert_before", "inner", "inner"),
+            ("insert_after", "inner", "inner"),
+            ("replace", "inner", "inner"),
+            ("append_child", "inner", "outer"),
+            ("prepend_child", "text", "outer"),
+            ("insert_before", "para", "inner"),
+            ("insert_after", "text", "outer"),
+            ("replace", "para", "outer"),
+        ],
+    )
+    def test_move_into_itself(self, method, target, other):
+        """A node can't be moved into or next to itself, or into a node that's inside it."""
+        # (this used to make a cycle in the tree, which could hang or crash when used)
+        doc = parse("> > text\n")
+        outer = doc.first_child
+        inner = outer.first_child
+        para = inner.first_child
+        nodes = {"outer": outer, "inner": inner, "para": para, "text": para.first_child}
+        html = doc.render_html()
+        with pytest.raises(ValueError, match="Can't insert a node"):
+            getattr(nodes[target], method)(nodes[other])
+        assert doc.render_html() == html
 
 
 class TestNodeNew:

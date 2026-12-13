@@ -1,8 +1,17 @@
 """Tests for the streaming Parser class."""
 
+import gc
+
 import pytest
 
-from multimark import Parser, markdown_to_html
+from multimark import Parser, markdown_to_html, parse
+from multimark._node import _ParseResult
+
+
+def _trees():
+    """The number of parsed trees that haven't been freed."""
+    gc.collect()
+    return sum(isinstance(obj, _ParseResult) for obj in gc.get_objects())
 
 
 class TestParserBasic:
@@ -245,6 +254,51 @@ class TestParserLifecycle:
         p.close()
         with pytest.raises(ValueError, match="Parser is closed"):
             getattr(p, method)()
+
+    def test_node_usable_after_close(self):
+        """A node from `finish()` can be used after the parser is closed."""
+        # (closing used to free the tree, so that the node read freed memory, and could crash)
+        with Parser(extensions=["table"]) as p:
+            p.feed("# A heading with *words*\n\n| A |\n|---|\n| 1 |\n")
+            doc = p.finish()
+            html = doc.render_html()
+            latex = doc.render_latex()
+        heading = doc.first_child
+        del doc
+        gc.collect()
+        # (this would reuse the memory of the tree, if it was freed)
+        junk = [parse("x " * 50 + "\n") for _ in range(200)]
+        doc = heading.parent
+        assert doc.type_string == "document"
+        assert [child.type_string for child in doc.children] == ["heading", "table"]
+        assert heading.first_child.literal == "A heading with "
+        assert doc.render_html() == html
+        assert doc.render_latex() == latex
+        assert len(junk) == 200
+
+    def test_tree_freed_after_close(self):
+        """The tree is freed once the parser is closed and no node from `finish()` is left."""
+        before = _trees()
+        with Parser() as p:
+            p.feed("hello")
+            doc = p.finish()
+            para = doc.first_child
+        assert _trees() == before + 1
+        del doc
+        assert _trees() == before + 1
+        del para
+        assert _trees() == before
+
+    @pytest.mark.parametrize("use", ["feed", "render_html", "finish"])
+    def test_close_frees_tree(self, use):
+        """Closing a parser frees its tree, if no node from `finish()` is left."""
+        before = _trees()
+        p = Parser()
+        p.feed("hello")
+        if use != "feed":
+            getattr(p, use)()
+        p.close()
+        assert _trees() == before
 
     def test_feed_after_finish(self):
         p = Parser()

@@ -149,13 +149,15 @@ with Parser(smart=True) as p:
 ```
 
 The `Parser` also works as a context manager for automatic resource cleanup, and its
-`finish()` method returns the root `Node` for AST access:
+`finish()` method returns the root `Node` for AST access. The `Node` can still be used
+once the parser is closed:
 
 ```{python}
 with Parser(extensions=["table"]) as p:
     p.feed("| A | B |\n|---|---|\n| 1 | 2 |\n")
     doc = p.finish()
-    print(doc.render_html())
+
+print(doc.render_html())
 ```
 
 ## GFM Extensions with the AST
