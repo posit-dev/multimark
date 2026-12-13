@@ -1,3 +1,6 @@
+import gc
+import sys
+
 import pytest
 
 from multimark import (
@@ -9,7 +12,13 @@ from multimark import (
     markdown_to_plaintext,
     markdown_to_json,
     Options,
+    Parser,
     VALID_EXTENSIONS,
+    chunk_markdown,
+    extract_code,
+    extract_tables,
+    heal,
+    parse,
 )
 
 ALL_RENDERERS = [
@@ -20,6 +29,29 @@ ALL_RENDERERS = [
     markdown_to_xml,
     markdown_to_plaintext,
     markdown_to_json,
+]
+
+
+def _parse_xml(text, **kwargs):
+    return parse(text, **kwargs).render_xml()
+
+
+def _parser_xml(text, **kwargs):
+    with Parser(**kwargs) as parser:
+        parser.feed(text)
+        return parser.render_xml()
+
+
+# Everything that takes `extensions=` (each is called with the text, and returns something to
+# compare)
+EXTENSION_TAKERS = [
+    *ALL_RENDERERS,
+    _parse_xml,
+    _parser_xml,
+    heal,
+    extract_code,
+    extract_tables,
+    chunk_markdown,
 ]
 
 
@@ -142,47 +174,71 @@ def test_truthy_bool_kwargs_accepted(renderer):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_unknown_extension_name_raises(renderer):
-    """Unknown extension name raises ValueError."""
-    with pytest.raises(ValueError, match="Unknown extension"):
-        renderer("hello\n", extensions=["nonexistent"])
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_unknown_extension_name_raises(fn):
+    """Unknown extension name raises ValueError, which lists the valid names."""
+    with pytest.raises(ValueError, match="Unknown extension: 'nonexistent'. Valid extensions"):
+        fn("hello\n", extensions=["nonexistent"])
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_empty_string_extension_raises(renderer):
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_empty_string_extension_raises(fn):
     """Empty string extension name raises ValueError."""
     with pytest.raises(ValueError, match="Unknown extension"):
-        renderer("hello\n", extensions=[""])
+        fn("hello\n", extensions=[""])
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_none_in_extensions_raises(renderer):
-    """None inside extensions list raises TypeError or ValueError."""
-    with pytest.raises((TypeError, AttributeError)):
-        renderer("hello\n", extensions=[None])
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_none_in_extensions_raises(fn):
+    """None inside extensions list raises TypeError."""
+    with pytest.raises(TypeError, match="Extension names must be strings, got NoneType"):
+        fn("hello\n", extensions=[None])
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_int_in_extensions_raises(renderer):
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_int_in_extensions_raises(fn):
     """Integer in extensions list raises TypeError."""
-    with pytest.raises((TypeError, AttributeError)):
-        renderer("hello\n", extensions=[42])
+    with pytest.raises(TypeError, match="Extension names must be strings, got int"):
+        fn("hello\n", extensions=["table", 42])
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_string_extensions_raises(renderer):
-    """Passing a string instead of list for extensions raises TypeError (iterates chars)."""
-    # "table" iterated char-by-char would give "t", "a", "b", "l", "e" — all invalid
-    with pytest.raises(ValueError, match="Unknown extension"):
-        renderer("hello\n", extensions="table")
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_string_extensions_raises(fn):
+    """Passing a string instead of a list for extensions raises TypeError."""
+    # (rather than taking "table" a character at a time, as "t", "a", "b", "l", "e")
+    with pytest.raises(TypeError, match=r"like \['table'\], not a string"):
+        fn("hello\n", extensions="table")
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_extensions_case_sensitive(renderer):
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_non_iterable_extensions_raises(fn):
+    """Passing something that isn't a list of names for extensions raises TypeError."""
+    with pytest.raises(TypeError, match="takes a list of extension names, got int"):
+        fn("hello\n", extensions=5)
+
+
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_extensions_case_sensitive(fn):
     """Extension names are case-sensitive — uppercase should fail."""
     with pytest.raises(ValueError, match="Unknown extension"):
-        renderer("hello\n", extensions=["Table"])
+        fn("hello\n", extensions=["Table"])
+
+
+@pytest.mark.parametrize(
+    "kwargs", [dict(extensions=5), dict(extensions="table"), dict(options="all")], ids=str
+)
+def test_bad_parser_arguments_leave_nothing_to_free(kwargs, monkeypatch):
+    """A `Parser` whose arguments are bad raises, without `__del__` failing as well."""
+    unraisable = []
+    monkeypatch.setattr(sys, "unraisablehook", unraisable.append)
+
+    def make():
+        with pytest.raises(TypeError):
+            Parser(**kwargs)
+
+    make()
+    gc.collect()
+    assert unraisable == []
 
 
 # ---------------------------------------------------------------------------
@@ -318,3 +374,60 @@ def test_empty_extensions_same_as_none(renderer):
     result_no_ext = renderer(md)
     result_empty = renderer(md, extensions=[])
     assert result_no_ext == result_empty
+
+
+# ---------------------------------------------------------------------------
+# `extensions=None`, and extensions given as an iterator
+# ---------------------------------------------------------------------------
+
+# (it ends cut off, for `heal()`, which closes the `~~` only with "strikethrough")
+EXT_TEXT = (
+    "# Title\n\n| a | b |\n|---|---|\n| 1 | $x$ |\n\n```py\nx = 1\n```\n\n"
+    "<xmp>raw</xmp> and ~~cut"
+)
+EXT_NAMES = ["table", "tagfilter", "strikethrough", "math"]
+
+
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_extensions_none_same_as_default(fn):
+    """`extensions=None` is taken as no extensions."""
+    assert fn(EXT_TEXT, extensions=None) == fn(EXT_TEXT)
+
+
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_extensions_iterator_same_as_list(fn):
+    """Extensions can be given by an iterator, which is only gone through once."""
+    assert fn(EXT_TEXT, extensions=iter(EXT_NAMES)) == fn(EXT_TEXT, extensions=EXT_NAMES)
+
+
+def test_json_tagfilter_with_iterator():
+    """Testing for "tagfilter" doesn't use up the extensions given by an iterator."""
+    expected = markdown_to_json(EXT_TEXT, unsafe=True, extensions=EXT_NAMES)
+    assert '"type":"table"' in expected
+    assert markdown_to_json(EXT_TEXT, unsafe=True, extensions=iter(EXT_NAMES)) == expected
+
+
+@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
+def test_partial_with_extensions_none(renderer):
+    """`partial=True` heals the text with `extensions=None` as with no extensions."""
+    md = "Some **bold"
+    assert renderer(md, partial=True, extensions=None) == renderer(md, partial=True)
+
+
+def test_math_renderer_with_extensions_none():
+    """`math_renderer=` with `extensions=None` asks for the math extension."""
+    with pytest.raises(ValueError, match="needs the 'math' extension"):
+        markdown_to_html("$x$", extensions=None, math_renderer=lambda tex, display: tex)
+    with Parser(extensions=None) as parser:
+        parser.feed("$x$")
+        with pytest.raises(ValueError, match="needs the 'math' extension"):
+            parser.render_html(math_renderer=lambda tex, display: tex)
+
+
+def test_math_renderer_with_iterator():
+    """Testing for "math" doesn't use up the extensions given by an iterator."""
+    html = markdown_to_html(
+        EXT_TEXT, extensions=iter(EXT_NAMES), math_renderer=lambda tex, display: "MATH"
+    )
+    assert "<table>" in html
+    assert "MATH" in html
