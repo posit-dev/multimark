@@ -528,6 +528,11 @@ def _ends_with_blank_line(ptr) -> bool:
 
 def _extension_type(ptr, kind: int) -> str | None:
     """The mdast type of an extension's node, or `None` for a custom or unknown node."""
+    if lib.cmark_node_get_syntax_extension(ptr) == ffi.NULL:
+        # (a node that `Node.new()` made with the type of an extension's node isn't the
+        # extension's: cmark renders it as an unknown node, and it has none of the
+        # extension's data; it's checked first, since the cache is by type)
+        return None
     try:
         return _extension_types[kind]
     except KeyError:
