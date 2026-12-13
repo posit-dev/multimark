@@ -9,16 +9,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Any, Sequence
 
 from multimark._binding import ffi, lib
 from multimark._node import parse
 
 # Line endings, as cmark reads them
 _LINE_END = re.compile(r"\r\n|\r|\n")
-
-# The container markers (quotes and indentation) at the start of a line
-_LINE_PREFIX = re.compile(r"[ \t>]*")
 
 
 @dataclass(frozen=True)
@@ -160,7 +157,7 @@ def extract_code(
         langs = None
     else:
         try:
-            names = [lang] if isinstance(lang, str) else list(lang)
+            names: list[Any] = [lang] if isinstance(lang, str) else list(lang)
         except TypeError:
             names = [lang]
         if not all(isinstance(name, str) for name in names):
@@ -246,5 +243,6 @@ def _language(info: str) -> str:
 
 def _is_closing_fence(line: str, char: str, length: int) -> bool:
     """Whether a line (with its container markers) is a fence that closes a code block."""
-    body = line[_LINE_PREFIX.match(line).end() :].rstrip(" \t")
+    # (without the container markers, quotes and indentation, at its start)
+    body = line.lstrip(" \t>").rstrip(" \t")
     return len(body) >= length and body == char * len(body)

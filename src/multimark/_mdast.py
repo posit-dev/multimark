@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Sequence
+from typing import Any, Sequence
 
 from multimark._binding import ffi, lib
 from multimark._cmark import (
@@ -281,7 +281,9 @@ def _convert(root, unsafe: bool, softbreak: str | None, tagfilter: bool) -> list
 
     # Each frame is a container's node, type, mdast children so far, and the children that
     # are left (in reverse, so that the next one is at the end)
-    frames = [(root, kind, [], _child_nodes(root, kind))]
+    frames: list[tuple[Any, int, list[dict], list]] = [
+        (root, kind, [], _child_nodes(root, kind))
+    ]
     while True:
         ptr, kind, children, pending = frames[-1]
         if pending:
@@ -652,9 +654,9 @@ def _dumps(tree: dict, indent: int | None) -> str:
 def _dumps_iteratively(tree: dict, indent: int | None) -> str:
     """What `json.dumps()` writes, but without recursion, for a tree too deep for it."""
     key_separator = ":" if indent is None else ": "
-    out = []
+    out: list[str] = []
     # Each entry is a value to write and its level, or text to write as is (at level -1)
-    stack = [(tree, 0)]
+    stack: list[tuple[Any, int]] = [(tree, 0)]
     while stack:
         value, level = stack.pop()
         if level < 0:

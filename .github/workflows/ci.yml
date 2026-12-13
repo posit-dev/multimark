@@ -45,6 +45,24 @@ jobs:
       - name: Run tests
         run: pytest tests/ -v
 
+  typecheck:
+    name: Type check
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      # (polars and great_tables have types, so the table conversions are checked against them)
+      - name: Install mypy and the typed dependencies
+        run: pip install "mypy==2.4.1" types-cffi click polars great_tables
+
+      - name: Run mypy
+        run: mypy
+
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

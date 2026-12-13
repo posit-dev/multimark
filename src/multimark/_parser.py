@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Sequence
+from typing import TYPE_CHECKING, Sequence
 
 from multimark._binding import ffi, lib
 from multimark._cmark import (
@@ -11,6 +11,9 @@ from multimark._cmark import (
     _get_extension,
     _render_html,
 )
+
+if TYPE_CHECKING:
+    from multimark._node import Node
 
 
 class Parser:
@@ -116,16 +119,17 @@ class Parser:
 
     def _finish(self) -> None:
         """Finalize parsing and obtain the AST root node."""
-        if self._finished:
-            return
+        # (checked first, since closing a finished parser frees its tree)
         if self._parser == ffi.NULL:
             raise ValueError("Parser is closed")
+        if self._finished:
+            return
         self._node = lib.cmark_parser_finish(self._parser)
         if self._node == ffi.NULL:
             raise MemoryError("Failed to parse document")
         self._finished = True
 
-    def finish(self):
+    def finish(self) -> Node:
         """Finalize parsing and return the root Node of the AST.
 
         After calling this method, no more text can be fed to the parser.
@@ -144,7 +148,7 @@ class Parser:
         from multimark._node import Node
 
         self._finish()
-        return Node._from_ptr(self._node, owner=self)
+        return Node._wrap(self._node, owner=self)
 
     def render_html(
         self, *, sourcepos: bool = False, math_renderer: MathRenderer | None = None
@@ -281,8 +285,6 @@ class Parser:
         ValueError
             If the parser is closed.
         """
-        if self._parser == ffi.NULL:
-            raise ValueError("Parser is closed")
         self._finish()
         result_ptr = lib.cmark_render_plaintext(self._node, self._opts, width)
         if result_ptr == ffi.NULL:
@@ -305,12 +307,11 @@ class Parser:
             lib.cmark_parser_free(self._parser)
             self._parser = ffi.NULL
 
-    def __enter__(self):
+    def __enter__(self) -> Parser:
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, *exc: object) -> None:
         self.close()
-        return False
 
-    def __del__(self):
+    def __del__(self) -> None:
         self.close()

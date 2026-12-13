@@ -203,7 +203,8 @@ def chunk_markdown(
     doc = parse(source, extensions=extensions, footnotes=footnotes)
 
     def too_long(start_line: int, end_line: int) -> bool:
-        return length(text[starts[start_line - 1] : ends[end_line - 1]]) > max_length
+        size = length(text[starts[start_line - 1] : ends[end_line - 1]])
+        return max_length is not None and size > max_length
 
     chunks: list[Chunk] = []
     headings: list[tuple[int, str]] = []

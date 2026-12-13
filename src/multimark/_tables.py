@@ -13,7 +13,7 @@ import io
 import re
 from dataclasses import dataclass, field
 from html import escape
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Sequence
 
 from multimark._binding import ffi, lib
 from multimark._cmark import _MATH_NODE_TYPE, _check_extensions, _math_tex, _render_html
@@ -192,7 +192,7 @@ class Table:
         header_html, rows_html = self._cells_html(unsafe)
 
         gt = GT(data, **kwargs)
-        labels = {}
+        labels: dict[str, Any] = {}
         for name, text, shown in zip(names, self.header, header_html):
             if shown is not None:
                 labels[name] = html(shown)
@@ -217,7 +217,7 @@ class Table:
                 if shown is not None:
                     shown_in.setdefault(shown, []).append(i)
             for shown, rows in shown_in.items():
-                gt = gt.fmt(lambda _, shown=shown: shown, columns=[name], rows=rows)
+                gt = gt.fmt(_showing(shown), columns=[name], rows=rows)
         return gt.sub_missing(missing_text="")
 
     def _cells_html(self, unsafe: bool) -> tuple[list[str | None], list[list[str | None]]]:
@@ -492,3 +492,8 @@ def _cell_html(cell, opts: int) -> str | None:
 
 def _string(ptr) -> str:
     return "" if ptr == ffi.NULL else ffi.string(ptr).decode("utf-8")
+
+
+def _showing(shown: str) -> Callable[[Any], str]:
+    """A formatter for `GT.fmt()` that shows each of its cells as `shown`."""
+    return lambda _: shown
