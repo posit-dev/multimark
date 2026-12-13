@@ -1,7 +1,9 @@
 import gc
+import json
 
 import pytest
 
+import multimark
 from multimark import parse, Node, NodeType, ListType, DelimType, Options
 from multimark._node import _ParseResult
 
@@ -403,6 +405,74 @@ class TestNodeRendering:
         html = para.render_html()
         assert "<p>Paragraph</p>" in html
         assert "<h1>" not in html
+
+    @pytest.mark.parametrize("method", RENDERERS)
+    @pytest.mark.parametrize(
+        "text, kwargs",
+        [
+            ("a\nb\n", {"hardbreaks": True}),
+            ("a\nb\n", {"options": Options.NOBREAKS}),
+            ("<b>x</b> [y](javascript:z)\n", {"unsafe": True}),
+            ("<b>x</b> <script>y</script>\n", {"unsafe": True, "extensions": ["tagfilter"]}),
+            (
+                "```py extra\nx\n```\n",
+                {"options": Options.GITHUB_PRE_LANG | Options.FULL_INFO_STRING},
+            ),
+            (
+                "| a |\n|:-:|\n| b |\n",
+                {"extensions": ["table"], "options": Options.TABLE_PREFER_STYLE_ATTRIBUTES},
+            ),
+            ("# h\n", {"options": Options.SOURCEPOS}),
+        ],
+    )
+    def test_parse_options(self, text, kwargs, method):
+        """A tree is rendered with the options that it was parsed with, as by the renderers."""
+        # (they used to be left out, so that `parse(text, unsafe=True)` and the like did nothing)
+        output = getattr(parse(text, **kwargs), method)()
+        if method == "to_dict":
+            assert output == json.loads(multimark.markdown_to_json(text, **kwargs))
+        else:
+            assert output == getattr(multimark, method.replace("render_", "markdown_to_"))(
+                text, **kwargs
+            )
+
+    def test_render_options(self):
+        """The `options` of a render method are added to those that the tree was parsed with."""
+        doc = parse("<i>a</i>\nb\n", unsafe=True)
+        assert doc.render_html(options=Options.HARDBREAKS) == "<p><i>a</i><br />\nb</p>\n"
+        assert doc.render_latex(options=Options.NOBREAKS) == "a b\n"
+        assert doc.render_man(options=Options.HARDBREAKS) == ".PP\na.PD 0\n.P\n.PD\nb\n"
+        assert doc.render_commonmark(options=Options.HARDBREAKS) == "<i>a</i>  \nb\n"
+        assert doc.render_plaintext(options=Options.NOBREAKS) == "a b\n"
+        assert doc.to_dict(options=Options.HARDBREAKS)["children"][0]["children"][3] == {
+            "type": "break"
+        }
+        xml = parse("a\n").render_xml(options=Options.SOURCEPOS)
+        assert '<document sourcepos="1:1-1:1"' in xml
+
+    def test_tagfilter(self):
+        """A tree that's parsed with the tagfilter extension is rendered with it."""
+        doc = parse("<script>x</script>\n", extensions=["tagfilter"])
+        assert doc.render_html(unsafe=True) == "&lt;script>x&lt;/script>\n"
+        assert doc.to_dict(unsafe=True)["children"] == [
+            {"type": "html", "value": "&lt;script>x&lt;/script>"}
+        ]
+        script = doc.first_child
+        script.unlink()
+        assert script.render_html(unsafe=True) == "&lt;script>x&lt;/script>\n"
+        assert parse("<script>x</script>\n").render_html(unsafe=True) == "<script>x</script>\n"
+
+    def test_options_of_moved_nodes(self):
+        """A node keeps its tree's options when it's unlinked, and takes another's if moved."""
+        para = parse("a\nb\n", hardbreaks=True).first_child
+        para.unlink()
+        assert para.render_html() == "<p>a<br />\nb</p>\n"
+        other = parse("c\n", options=Options.NOBREAKS)
+        other.append_child(para)
+        assert para.render_html() == "<p>a b</p>\n"
+        quote = Node.new(NodeType.BLOCK_QUOTE)
+        quote.append_child(para)
+        assert quote.render_html() == "<blockquote>\n<p>a\nb</p>\n</blockquote>\n"
 
 
 class TestNodeMutation:
