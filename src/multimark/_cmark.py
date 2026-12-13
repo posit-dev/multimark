@@ -48,12 +48,12 @@ def _check_extensions(extensions: Sequence[str] | None) -> list[str]:
             "not a string"
         )
     try:
-        names = iter(extensions)
+        iterator = iter(extensions)
     except TypeError:
         raise TypeError(
             f"`extensions=` takes a list of extension names, got {type(extensions).__name__}"
         ) from None
-    names = list(names)
+    names = list(iterator)
     for name in names:
         if not isinstance(name, str):
             raise TypeError(f"Extension names must be strings, got {type(name).__name__}")
