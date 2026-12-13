@@ -3,14 +3,15 @@ from __future__ import annotations
 from typing import List, Optional, Sequence
 
 from multimark._binding import ffi, lib
-from multimark._cmark import _build_options
+from multimark._cmark import _build_options, _check_extensions, _get_extension
 
 
-def _render_html_chunk(encoded: Sequence[bytes], opts: int) -> List[str]:
+def _render_html_chunk(encoded: Sequence[bytes], opts: int, exts) -> List[str]:
     """Render a chunk of pre-encoded documents in a single C batch call.
 
     The whole parse+render+free loop runs in C, so the GIL is released once for
-    the entire chunk rather than once per document.
+    the entire chunk rather than once per document. `exts` is a C array of the
+    extensions to parse with.
     """
     n = len(encoded)
     if n == 0:
@@ -24,7 +25,7 @@ def _render_html_chunk(encoded: Sequence[bytes], opts: int) -> List[str]:
         lens[i] = len(buf)
 
     outputs = ffi.new("char*[]", n)
-    rendered = lib.mm_render_html_batch(inputs, lens, n, opts, outputs)
+    rendered = lib.mm_render_html_batch(inputs, lens, n, opts, exts, len(exts), outputs)
 
     try:
         if rendered < 0:
@@ -45,6 +46,7 @@ def markdown_to_html_batch(
     sourcepos: bool = False,
     unsafe: bool = False,
     footnotes: bool = False,
+    extensions: Sequence[str] = (),
     options: int = 0,
     workers: Optional[int] = None,
 ) -> List[str]:
@@ -64,17 +66,21 @@ def markdown_to_html_batch(
         Number of worker threads. `None` or `1` renders the whole batch in a
         single C call on the current thread. A value `> 1` splits the batch
         into that many chunks rendered concurrently.
-    options, smart, unsafe, ...
-        Same parsing/rendering options as :func:`markdown_to_html`. GFM
-        `extensions=` are not yet supported by the batch path.
+    extensions, options, smart, unsafe, ...
+        Same parsing/rendering options as :func:`markdown_to_html`
+        (`math_renderer=`, `url_filter=` and `partial=` aren't taken here).
 
     Returns
     -------
     list[str]
         Rendered HTML, in the same order as `texts`.
     """
+    extensions = _check_extensions(extensions)
     opts = _build_options(
         options, hardbreaks, smart, normalize, sourcepos, unsafe, footnotes
+    )
+    exts = ffi.new(
+        "cmark_syntax_extension *[]", [_get_extension(name) for name in extensions]
     )
     encoded = [t.encode("utf-8") for t in texts]
     n = len(encoded)
@@ -83,7 +89,7 @@ def markdown_to_html_batch(
         return []
 
     if workers is None or workers <= 1 or n == 1:
-        return _render_html_chunk(encoded, opts)
+        return _render_html_chunk(encoded, opts, exts)
 
     import concurrent.futures as cf
 
@@ -95,7 +101,7 @@ def markdown_to_html_batch(
     results: List[List[str]] = [[]] * len(chunks)
     with cf.ThreadPoolExecutor(max_workers=workers) as ex:
         futures = {
-            ex.submit(_render_html_chunk, chunk, opts): idx
+            ex.submit(_render_html_chunk, chunk, opts, exts): idx
             for idx, chunk in enumerate(chunks)
         }
         for fut in cf.as_completed(futures):
