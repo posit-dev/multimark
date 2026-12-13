@@ -199,16 +199,6 @@ class TestParserRenderers:
             assert len(lines) > 1
             assert all(len(line) <= 40 for line in lines)
 
-    @pytest.mark.parametrize("finished", [False, True])
-    def test_render_plaintext_after_close(self, finished):
-        p = Parser()
-        p.feed("hello")
-        if finished:
-            p.render_plaintext()
-        p.close()
-        with pytest.raises(ValueError, match="closed"):
-            p.render_plaintext()
-
 
 class TestParserLifecycle:
     """Parser lifecycle and error handling."""
@@ -232,12 +222,29 @@ class TestParserLifecycle:
         with pytest.raises(ValueError, match="closed"):
             p.feed("more")
 
-    def test_render_after_close(self):
+    @pytest.mark.parametrize("finished", [False, True])
+    @pytest.mark.parametrize(
+        "method",
+        [
+            "finish",
+            "render_html",
+            "render_xml",
+            "render_latex",
+            "render_man",
+            "render_commonmark",
+            "render_plaintext",
+        ],
+    )
+    def test_use_after_close(self, method, finished):
+        """Finishing or rendering a closed parser raises, if it was finished first too."""
+        # (a parser that was finished used to render its freed tree, and crash)
         p = Parser()
         p.feed("hello")
+        if finished:
+            p.finish()
         p.close()
-        with pytest.raises(ValueError, match="closed"):
-            p.render_html()
+        with pytest.raises(ValueError, match="Parser is closed"):
+            getattr(p, method)()
 
     def test_feed_after_finish(self):
         p = Parser()
