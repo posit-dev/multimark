@@ -229,7 +229,9 @@ static int S_render_node(cmark_renderer *renderer, cmark_node *node,
     break;
 
   case CMARK_NODE_ITEM:
-    if (cmark_node_get_list_type(node->parent) == CMARK_BULLET_LIST) {
+    // multimark: an item that's rendered on its own has no list to number it, so it's
+    // a bullet item (upstream numbered it 0)
+    if (cmark_node_get_list_type(node->parent) != CMARK_ORDERED_LIST) {
       marker_width = 4;
     } else {
       list_number = cmark_node_get_item_index(node);
@@ -243,7 +245,7 @@ static int S_render_node(cmark_renderer *renderer, cmark_node *node,
       marker_width = (bufsize_t)strlen(listmarker);
     }
     if (entering) {
-      if (cmark_node_get_list_type(node->parent) == CMARK_BULLET_LIST) {
+      if (cmark_node_get_list_type(node->parent) != CMARK_ORDERED_LIST) {
         LIT("  - ");
         renderer->begin_content = true;
       } else {
