@@ -63,6 +63,37 @@ jobs:
       - name: Run mypy
         run: mypy
 
+  # The C code built with AddressSanitizer, so that a read or write past the end of a
+  # buffer fails the tests (rather than landing in memory that gives the right output)
+  sanitize:
+    name: Test with AddressSanitizer
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install package (built with AddressSanitizer) and pytest
+        env:
+          CFLAGS: -fsanitize=address -fno-omit-frame-pointer -g -O1
+          LDFLAGS: -fsanitize=address
+        run: |
+          pip install -e .
+          pip install pytest
+
+      # (Python isn't built with the sanitizer, so its runtime is preloaded; Python leaves
+      # memory unfreed at exit, so leaks aren't checked; and pytest captures output at the
+      # sys level only, so a report on stderr isn't lost when the sanitizer ends the run)
+      - name: Run tests
+        run: |
+          LD_PRELOAD="$(gcc -print-file-name=libasan.so)" ASAN_OPTIONS=detect_leaks=0 \
+            pytest tests/ -v --capture=sys
+
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

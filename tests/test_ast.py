@@ -818,6 +818,8 @@ class TestRenderingEditedTrees:
 
     def test_moved_cell_past_the_columns_of_its_table(self):
         """A cell that's moved past the columns of a table has no alignment."""
+        # (its alignment used to be read from past the end of the table's alignments,
+        # where the memory happened to give none; the AddressSanitizer job in CI catches it)
         doc = parse("| a | b |\n|:-|-:|\n\n| x |\n|:-:|\n", extensions=["table"])
         wide, narrow = doc.children
         narrow.first_child.append_child(wide.first_child.last_child)
