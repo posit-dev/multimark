@@ -84,6 +84,12 @@ _EXTENSION_TYPES = {
 }
 _extension_types: dict[int, str | None] = {}
 
+# The most levels of nodes in a tree that's written by `json.dumps()` and freed as a whole.
+# Both recurse in C for each level, and under WebAssembly (in Pyodide) running out of stack
+# is a fatal error rather than a RecursionError. (Pyodide on Node.js runs out at about 1300
+# levels, and a browser's stack can be smaller.)
+_RECURSIVE_LEVELS = 100
+
 
 def markdown_to_json(
     text: str,
@@ -228,7 +234,7 @@ def markdown_to_json(
         try:
             if url_filter is not None:
                 _filter_urls(node, url_filter)
-            tree = to_mdast(node, opts, tagfilter)
+            tree, levels = _to_mdast(node, opts, tagfilter)
         finally:
             lib.cmark_node_free(node)
             lib.cmark_parser_free(parser)
@@ -239,11 +245,11 @@ def markdown_to_json(
         try:
             if url_filter is not None:
                 _filter_urls(node, url_filter)
-            tree = to_mdast(node, opts, tagfilter)
+            tree, levels = _to_mdast(node, opts, tagfilter)
         finally:
             lib.cmark_node_free(node)
 
-    return _dumps(tree, indent)
+    return _dumps(tree, indent, levels)
 
 
 def to_mdast(root, options: int = 0, tagfilter: bool = False) -> dict:
@@ -252,6 +258,11 @@ def to_mdast(root, options: int = 0, tagfilter: bool = False) -> dict:
     `options` are cmark's: `UNSAFE` keeps raw HTML and dangerous URLs, and `HARDBREAKS` and
     `NOBREAKS` decide what soft line breaks become, as in rendering.
     """
+    return _to_mdast(root, options, tagfilter)[0]
+
+
+def _to_mdast(root, options: int, tagfilter: bool) -> tuple[dict, int]:
+    """The mdast tree for a node (as `to_mdast()` gives it), and how many levels it has."""
     unsafe = bool(options & lib.CMARK_OPT_UNSAFE)
     if options & lib.CMARK_OPT_HARDBREAKS:
         softbreak = None
@@ -259,17 +270,18 @@ def to_mdast(root, options: int = 0, tagfilter: bool = False) -> dict:
         softbreak = " "
     else:
         softbreak = "\n"
-    nodes = _convert(root, unsafe, softbreak, tagfilter)
+    nodes, levels = _convert(root, unsafe, softbreak, tagfilter)
     kind = lib.cmark_node_get_type(root)
     if nodes and (kind in _LEAVES or kind in _CONTAINERS or _extension_type(root, kind) is not None):
-        return nodes[0]
+        return nodes[0], levels
     # (a node with no mdast equivalent of its own, like a custom node, or raw HTML that's
     # left out, gives what's left of it in a root)
-    return {"type": "root", "children": nodes}
+    return {"type": "root", "children": nodes}, levels + 1
 
 
-def _convert(root, unsafe: bool, softbreak: str | None, tagfilter: bool) -> list[dict]:
-    """The mdast nodes for a cmark node: one, or none or several if it has no equivalent.
+def _convert(root, unsafe: bool, softbreak: str | None, tagfilter: bool) -> tuple[list[dict], int]:
+    """The mdast nodes for a cmark node (one, or none or several if it has no equivalent),
+    and how many levels of nodes it has at most.
 
     The tree is walked without recursion, so that a deeply nested document can't exhaust
     the stack.
@@ -277,13 +289,14 @@ def _convert(root, unsafe: bool, softbreak: str | None, tagfilter: bool) -> list
     kind = lib.cmark_node_get_type(root)
     if kind in _LEAVES:
         node = _leaf(root, kind, unsafe, softbreak, tagfilter)
-        return [] if node is None else [node]
+        return ([] if node is None else [node]), 1
 
     # Each frame is a container's node, type, mdast children so far, and the children that
     # are left (in reverse, so that the next one is at the end)
     frames: list[tuple[Any, int, list[dict], list]] = [
         (root, kind, [], _child_nodes(root, kind))
     ]
+    deepest = 1
     while True:
         ptr, kind, children, pending = frames[-1]
         if pending:
@@ -295,11 +308,13 @@ def _convert(root, unsafe: bool, softbreak: str | None, tagfilter: bool) -> list
                     children.append(node)
             else:
                 frames.append((child, child_kind, [], _child_nodes(child, child_kind)))
+                deepest = max(deepest, len(frames))
             continue
         frames.pop()
         nodes = _container(ptr, kind, _merge_text(children), unsafe)
         if not frames:
-            return nodes
+            # (with a level for the leaves below the deepest container)
+            return nodes, deepest + 1
         frames[-1][2].extend(nodes)
 
 
@@ -647,12 +662,21 @@ def _without_line_ending(value: str) -> str:
     return value
 
 
-def _dumps(tree: dict, indent: int | None) -> str:
-    """A tree as JSON, however deeply it's nested."""
+def _dumps(tree: dict, indent: int | None, levels: int) -> str:
+    """A tree with `levels` levels of nodes as JSON, however deeply it's nested.
+
+    A deep tree is written without recursion, and then it's taken apart, so that it isn't
+    freed by recursion either.
+    """
+    if levels > _RECURSIVE_LEVELS:
+        written = _dumps_iteratively(tree, indent)
+        _take_apart(tree)
+        return written
     separators = (",", ":") if indent is None else (",", ": ")
     try:
         return json.dumps(tree, ensure_ascii=False, indent=indent, separators=separators)
     except RecursionError:
+        # (when it's called with the stack already deep)
         return _dumps_iteratively(tree, indent)
 
 
@@ -690,3 +714,10 @@ def _dumps_iteratively(tree: dict, indent: int | None) -> str:
             stack.append((item, level + 1))
             stack.append(((inner if i == 0 else "," + inner) + prefix, -1))
     return "".join(out)
+
+
+def _take_apart(tree: dict) -> None:
+    """Remove each node's children, from the top down, so that each node is freed on its own."""
+    stack = [tree]
+    while stack:
+        stack.extend(stack.pop().pop("children", ()))
