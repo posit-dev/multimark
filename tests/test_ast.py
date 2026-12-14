@@ -787,10 +787,20 @@ class TestRenderingEditedTrees:
     def test_node_on_its_own_output(self):
         assert _on_its_own("paragraph").render_html() == "<p>A <em>word</em>.</p>\n"
         assert _on_its_own("item").render_html() == "<li>\n<p>A <em>word</em>.</p>\n</li>\n"
-        # (an item with no list is taken to be in an ordered list, starting at 0)
-        assert _on_its_own("new item").render_commonmark() == "0.  A *word*.\n"
+        assert _on_its_own("new item").render_commonmark() == "  - A *word*.\n"
         assert _on_its_own("cell").render_html() == "<td>A <em>word</em>.</td>"
         assert _on_its_own("row").render_commonmark() == "| A *word*. | 2 |\n"
+
+    @pytest.mark.parametrize("text, marker", [("3. a\n4. b\n", "4.  "), ("- a\n- b\n", "  - ")])
+    def test_item_out_of_its_list(self, text, marker):
+        """An item that's taken out of its list is a bullet item, with no number."""
+        # (it used to be numbered 0)
+        item = parse(text).first_child.last_child
+        assert item.render_commonmark() == f"{marker}b\n"
+        item.unlink()
+        assert item.render_commonmark() == "  - b\n"
+        assert item.render_plaintext() == "  - b\n"
+        assert item.render_man() == ".IP \\[bu] 2\nb\n"
 
     @pytest.mark.parametrize("method", RENDERERS)
     def test_moved_table_parts(self, method):
