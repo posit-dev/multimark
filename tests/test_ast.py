@@ -359,6 +359,16 @@ class TestNodeProperties:
         assert doc.type_string == "document"
         assert doc.first_child.type_string == "paragraph"
 
+    def test_type_string_of_footnotes(self):
+        """Footnote references and definitions have names."""
+        # (they used to be "<unknown>")
+        doc = parse("a[^1]\n\n[^1]: The note.\n", footnotes=True)
+        reference, definition = doc.first_child.last_child, doc.last_child
+        assert reference.type_string == "footnote_reference"
+        assert definition.type_string == "footnote_definition"
+        assert repr(reference) == "<Node footnote_reference>"
+        assert Node.new(NodeType.FOOTNOTE_DEFINITION).type_string == "footnote_definition"
+
 
 class TestNodeSourcepos:
     """Tests for source position properties."""

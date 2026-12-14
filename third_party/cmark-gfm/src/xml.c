@@ -134,6 +134,16 @@ static int S_render_node(cmark_node *node, cmark_event_type ev_type,
       escape_xml(xml, node->as.link.title.data, node->as.link.title.len);
       cmark_strbuf_putc(xml, '"');
       break;
+    // multimark: a footnote's label, which upstream left out (a reference's is that of
+    // its definition, or its own text if it has none, as in the other renderers)
+    case CMARK_NODE_FOOTNOTE_DEFINITION:
+    case CMARK_NODE_FOOTNOTE_REFERENCE: {
+      cmark_node *def = node->parent_footnote_def ? node->parent_footnote_def : node;
+      cmark_strbuf_puts(xml, " label=\"");
+      escape_xml(xml, def->as.literal.data, def->as.literal.len);
+      cmark_strbuf_putc(xml, '"');
+      break;
+    }
     default:
       break;
     }

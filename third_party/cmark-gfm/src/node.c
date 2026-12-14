@@ -307,6 +307,12 @@ const char *cmark_node_get_type_string(cmark_node *node) {
     return "link";
   case CMARK_NODE_IMAGE:
     return "image";
+  // multimark: upstream left out the footnote types, so that they were "<unknown>"
+  // (which the XML renderer wrote as the names of their elements)
+  case CMARK_NODE_FOOTNOTE_DEFINITION:
+    return "footnote_definition";
+  case CMARK_NODE_FOOTNOTE_REFERENCE:
+    return "footnote_reference";
   }
 
   return "<unknown>";
