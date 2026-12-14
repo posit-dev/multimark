@@ -5,6 +5,7 @@ import pytest
 
 import multimark
 from multimark import parse, Node, NodeType, ListType, DelimType, Options
+from multimark._binding import ffi
 from multimark._node import _ParseResult
 
 RENDERERS = [
@@ -28,6 +29,41 @@ def _trees():
     """The number of parsed trees that haven't been freed."""
     gc.collect()
     return sum(isinstance(obj, _ParseResult) for obj in gc.get_objects())
+
+
+def _address(node):
+    return int(ffi.cast("uintptr_t", node._ptr))
+
+
+class _Lib:
+    """The C library, with a record of the nodes that are given to `cmark_node_free()`."""
+
+    def __init__(self, lib):
+        self._lib = lib
+        self._freed = []
+
+    def __getattr__(self, name):
+        return getattr(self._lib, name)
+
+    def cmark_node_free(self, node):
+        self._freed.append(int(ffi.cast("uintptr_t", node)))
+        self._lib.cmark_node_free(node)
+
+    def freed(self, *addresses):
+        """Those of the addresses of nodes that were freed (with the nodes under them).
+
+        They're in the order that they were freed in, once for each time. (The nodes of other
+        tests can be freed during a test, so they're left out.)
+        """
+        return [address for address in self._freed if address in addresses]
+
+
+@pytest.fixture
+def lib(monkeypatch):
+    """The C library, as `multimark._node` uses it, with a record of the nodes it frees."""
+    lib = _Lib(multimark._node.lib)
+    monkeypatch.setattr("multimark._node.lib", lib)
+    return lib
 
 
 class TestParse:
@@ -830,7 +866,9 @@ class TestRenderingEditedTrees:
             assert other.render_commonmark() == "bA text, <b>html</b> and *more text*.\n"
         assert len(junk) == 200
 
-    @pytest.mark.parametrize("edit", ["unlink", "move", "move definition", "replace"])
+    @pytest.mark.parametrize(
+        "edit", ["unlink", "move", "unlink definition", "move definition", "replace"]
+    )
     def test_footnote_reference_keeps_its_definition(self, edit):
         """A footnote reference keeps alive the tree that its definition is in."""
         # (the definition used to be freed with its tree, which the reference wasn't in)
@@ -841,6 +879,8 @@ class TestRenderingEditedTrees:
             para.unlink()
         elif edit == "move":
             other.append_child(para)
+        elif edit == "unlink definition":
+            definition.unlink()
         elif edit == "move definition":
             other.append_child(definition)
         else:
@@ -875,6 +915,87 @@ class TestRenderingEditedTrees:
         other.append_child(doc.first_child)
         del doc
         assert _trees() == before + 1
+
+
+class TestFreeingTrees:
+    """The trees of nodes from `Node.new()`, `unlink()` and `replace()` are freed once unused."""
+
+    # (they used to be left in memory)
+
+    def test_new_node(self, lib):
+        node = Node.new(NodeType.PARAGRAPH)
+        node.append_child(Node.new(NodeType.TEXT))
+        address = _address(node)
+        del node
+        gc.collect()
+        assert lib.freed(address) == [address]
+
+    @pytest.mark.parametrize("edit", ["unlink", "replace"])
+    def test_unlinked_node(self, edit, lib):
+        doc = parse("# A *few words*\n\nPara\n")
+        heading = doc.first_child
+        emph = heading.last_child
+        if edit == "unlink":
+            heading.unlink()
+        else:
+            heading.replace(Node.new(NodeType.THEMATIC_BREAK))
+        address, document = _address(heading), _address(doc)
+        del heading
+        gc.collect()
+        # (a node under the heading keeps its tree alive)
+        assert lib.freed(address, document) == []
+        assert emph.parent.render_html() == "<h1>A <em>few words</em></h1>\n"
+        del emph
+        gc.collect()
+        assert lib.freed(address, document) == [address]
+        assert doc.render_html() == (
+            "<p>Para</p>\n" if edit == "unlink" else "<hr />\n<p>Para</p>\n"
+        )
+        del doc
+        gc.collect()
+        assert lib.freed(address, document) == [address, document]
+
+    @pytest.mark.parametrize("kind", ["new", "unlinked", "new tree"])
+    def test_moved_node(self, kind, lib):
+        """A node that's moved into another tree is freed with that tree (and only then)."""
+        # (it would be freed twice, if the tree that it was in freed it too)
+        doc = parse("a\n")
+        if kind == "new":
+            node = Node.new(NodeType.THEMATIC_BREAK)
+        elif kind == "unlinked":
+            node = parse("---\n").first_child
+            node.unlink()
+        else:
+            node = Node.new(NodeType.BLOCK_QUOTE)
+            node.append_child(Node.new(NodeType.THEMATIC_BREAK))
+        address, document = _address(node), _address(doc)
+        doc.append_child(node)
+        del node
+        gc.collect()
+        assert lib.freed(address, document) == []
+        assert doc.render_html() == (
+            "<p>a</p>\n<blockquote>\n<hr />\n</blockquote>\n"
+            if kind == "new tree"
+            else "<p>a</p>\n<hr />\n"
+        )
+        del doc
+        gc.collect()
+        assert lib.freed(address, document) == [document]
+
+    def test_unlinked_footnote_definition(self, lib):
+        """An unlinked footnote definition is freed with the references to it."""
+        doc = parse("a[^1]\n\n[^1]: The note.\n", footnotes=True)
+        definition = doc.last_child
+        definition.unlink()
+        address, document = _address(definition), _address(doc)
+        del definition
+        gc.collect()
+        assert lib.freed(address, document) == []
+        assert doc.render_commonmark() == "a[^1]\n"
+        del doc
+        gc.collect()
+        # (the two trees keep each other alive, so they're freed together, in either order)
+        assert sorted(lib.freed(address, document)) == sorted([address, document])
 
 
 class TestNodeNew:

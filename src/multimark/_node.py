@@ -102,9 +102,9 @@ class Node:
 
     def __init__(self, ptr: Any, owner: _Tree) -> None:
         self._ptr = ptr
-        # The owner keeps the tree that the node is in alive: it's the `_ParseResult` of a
-        # parsed tree, or a `_Tree` for one from `new()` or `unlink()`. It's changed when the
-        # node moves to another tree (see `_adopt()`).
+        # The owner keeps the tree that the node is in alive, and frees it once no wrapper is
+        # left: it's the `_ParseResult` of a parsed tree, or a `_Tree` for one from `new()`
+        # or `unlink()`. It's changed when the node moves to another tree (see `_adopt()`).
         self._owner = owner
 
     @classmethod
@@ -149,7 +149,7 @@ class Node:
             raise MemoryError("Failed to create node")
         node = cls.__new__(cls)
         node._ptr = ptr
-        node._owner = _Tree()
+        node._owner = _Tree(ptr)
         addr = int(ffi.cast("uintptr_t", ptr))
         cls._identity_map[addr] = weakref.ref(node, lambda r: cls._identity_map.pop(addr, None))
         return node
@@ -177,7 +177,8 @@ class Node:
         """Give the wrappers of this node, and of the nodes under it, a new owner.
 
         This is done when the node moves to another tree (or out of one), so that each
-        wrapper keeps alive the tree that its node is in now. If there's a footnote
+        wrapper keeps alive the tree that its node is in now. If the node was the root of
+        its old tree, the old tree is left with nothing to free. If there's a footnote
         reference or definition among the nodes, the old tree and the new one keep each
         other alive, since a reference points to its definition, which may be in the other.
 
@@ -211,9 +212,13 @@ class Node:
                     node._owner = owner
         finally:
             lib.cmark_iter_free(it)
-        if footnotes and owner is not old:
-            owner._keep(old)
-            old._keep(owner)
+        if owner is not old:
+            if old._root == self._ptr:
+                # (the node is freed with the tree that it's in now)
+                old._root = ffi.NULL
+            if footnotes:
+                owner._keep(old)
+                old._keep(owner)
 
     # -- Tree traversal --
 
@@ -503,7 +508,7 @@ class Node:
         lib.cmark_node_unlink(self._ptr)
         # (this node is the root of a tree of its own now, which keeps the options of the
         # one it was in)
-        self._adopt(self._owner._split())
+        self._adopt(self._owner._split(self._ptr))
 
     def insert_before(self, sibling: Node) -> None:
         """Insert *sibling* as the node immediately before this one."""
@@ -551,7 +556,7 @@ class Node:
         new_node._adopt(self._owner)
         # (this node is the root of a tree of its own now, which keeps the options of the
         # one it was in)
-        self._adopt(self._owner._split())
+        self._adopt(self._owner._split(self._ptr))
 
     # -- Rendering --
 
@@ -802,11 +807,18 @@ def parse(
 
 
 class _Tree:
-    """The owner of a tree of nodes, which the wrappers of the nodes keep alive."""
+    """The owner of a tree of nodes, which the wrappers of the nodes keep alive.
 
-    __slots__ = ("_kept", "_options", "_tagfilter")
+    It frees the tree when it's garbage collected, unless the tree's root was moved into
+    another tree, which then frees it instead.
+    """
 
-    def __init__(self, options: int = 0, tagfilter: bool = False) -> None:
+    __slots__ = ("_kept", "_options", "_root", "_tagfilter")
+
+    def __init__(self, root: Any, options: int = 0, tagfilter: bool = False) -> None:
+        # (the root of the tree, or NULL once it's moved into another tree; see
+        # `Node._adopt()`)
+        self._root = root
         # (the options that the tree was parsed with, and whether the tagfilter extension was
         # one of them, which its nodes are rendered with)
         self._options = options
@@ -820,25 +832,27 @@ class _Tree:
             self._kept = set()
         self._kept.add(other)
 
-    def _split(self) -> _Tree:
-        """A tree for a node that's unlinked from this one, with the same options."""
-        return _Tree(self._options, self._tagfilter)
+    def _split(self, root: Any) -> _Tree:
+        """A tree for `root`, a node that's unlinked from this tree, with the same options."""
+        return _Tree(root, self._options, self._tagfilter)
+
+    def __del__(self):
+        if self._root != ffi.NULL:
+            lib.cmark_node_free(self._root)
+            self._root = ffi.NULL
 
 
 class _ParseResult(_Tree):
     """The owner of a parsed tree, which frees it (and its parser) when garbage collected."""
 
-    __slots__ = ("_node", "_parser")
+    __slots__ = ("_parser",)
 
     def __init__(self, node, parser, options: int = 0, tagfilter: bool = False):
-        super().__init__(options, tagfilter)
-        self._node = node
+        super().__init__(node, options, tagfilter)
         self._parser = parser
 
     def __del__(self):
-        if self._node != ffi.NULL:
-            lib.cmark_node_free(self._node)
-            self._node = ffi.NULL
+        super().__del__()
         if self._parser != ffi.NULL:
             lib.cmark_parser_free(self._parser)
             self._parser = ffi.NULL
