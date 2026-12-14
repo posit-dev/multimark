@@ -125,6 +125,79 @@ For typical Markdown documents (a few kilobytes), rendering completes in microse
 The overhead of the Python-to-C boundary is negligible compared to what a pure-Python
 parser would spend on the same input.
 
+## Rendering Many Documents
+
+`markdown_to_html_batch()` renders a list of documents to HTML in one call. It takes most of
+the options that `markdown_to_html()` does, and returns the HTML in the order of the documents:
+
+```python
+from multimark import markdown_to_html_batch
+
+pages = markdown_to_html_batch(texts, extensions=["table", "strikethrough"], workers=4)
+```
+
+The loop that parses and renders each document runs in C, with the GIL released for the whole
+batch. With `workers=`, the batch is split among that many threads, which run on separate cores
+at the same time. Here, 1,000 copies of the document above are rendered in a Python loop with
+`markdown_to_html()`, and with `markdown_to_html_batch()` on one thread and on more:
+
+```{python}
+#| echo: false
+import os
+from multimark import markdown_to_html_batch
+
+docs = [doc] * 1_000
+extensions = ["table", "strikethrough"]
+repeats = 10
+
+def time_ms(render):
+    return timeit.timeit(render, number=repeats) / repeats * 1_000
+
+t_loop = time_ms(lambda: [markdown_to_html(d, extensions=extensions) for d in docs])
+thread_counts = [1, 2, 4, 8]
+t_batch = [
+    time_ms(lambda: markdown_to_html_batch(docs, extensions=extensions, workers=n))
+    for n in thread_counts
+]
+```
+
+```{python}
+#| echo: false
+batch_results = pl.DataFrame({
+    "Call": ["`markdown_to_html()` in a loop"]
+    + ["`markdown_to_html_batch()`"] * len(thread_counts),
+    "Threads": [1] + thread_counts,
+    "Time (ms)": [t_loop] + t_batch,
+}).with_columns(
+    (t_loop / pl.col("Time (ms)")).alias("Speedup"),
+)
+
+(
+    GT(batch_results)
+    .tab_header(
+        title="Rendering 1,000 Documents",
+        subtitle=f"{len(doc):,}-byte documents, average of {repeats} runs",
+    )
+    .fmt_markdown("Call")
+    .fmt_number("Time (ms)", decimals=1)
+    .fmt_number("Speedup", decimals=1, pattern="{x}×")
+    .tab_source_note(
+        "Lower is better. 'Speedup' is relative to the loop. "
+        f"Run on a machine with {os.cpu_count()} CPU cores."
+    )
+    .tab_options(
+        table_width="100%",
+        quarto_disable_processing=True
+    )
+)
+```
+
+On one thread, the batch takes about as long as the loop, since a document of this size takes
+much longer to render than the Python call that starts it. Batching saves more with short
+documents, like the messages in a chat. The speedup comes from the threads, and how many of them
+pay off depends on the machine and the documents, so it's worth timing a few values of
+`workers=`.
+
 ## Memory Efficiency
 
 Each render call allocates memory for the AST and output buffer in C, then frees it
@@ -153,8 +226,9 @@ work. If you do not need tables or autolinks for a particular batch, omit them.
 **Reuse option values.** Building the options bitmask is cheap, but defining it once
 outside a loop avoids redundant work.
 
-**Process in batches, not one-at-a-time.** If you are reading files from disk, batch the
-I/O and render calls together rather than interleaving with other heavy operations.
+**Render many documents in one call.** `markdown_to_html_batch()` renders a list of
+documents with a single call into C, and `workers=` spreads them across threads (see
+[Rendering Many Documents](#rendering-many-documents)).
 
 **Avoid unnecessary encoding.** multimark accepts `str` and handles UTF-8 encoding
 internally. Do not pre-encode to bytes and decode back; just pass the string directly.
