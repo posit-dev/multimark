@@ -5,6 +5,7 @@ import pytest
 from multimark import (
     heal,
     markdown_to_html,
+    markdown_to_html_batch,
     markdown_to_latex,
     markdown_to_man,
     markdown_to_commonmark,
@@ -295,13 +296,21 @@ def test_complete_text_unchanged(text):
 PARTIAL = "Intro\n\n- Some **bold and `code\n"
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
+def _batch_html(text, **kwargs):
+    return markdown_to_html_batch([text], **kwargs)
+
+
+# Everything that takes `partial=`
+PARTIAL_TAKERS = [*ALL_RENDERERS, _batch_html]
+
+
+@pytest.mark.parametrize("renderer", PARTIAL_TAKERS, ids=_ids)
 def test_partial_renders_healed_text(renderer):
     expected = renderer(heal(PARTIAL, extensions=EXTENSIONS), extensions=EXTENSIONS)
     assert renderer(PARTIAL, extensions=EXTENSIONS, partial=True) == expected
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
+@pytest.mark.parametrize("renderer", PARTIAL_TAKERS, ids=_ids)
 def test_partial_off_by_default(renderer):
     assert renderer("**bold") == renderer("**bold", partial=False)
     assert renderer("**bold") != renderer("**bold", partial=True)
@@ -338,7 +347,7 @@ def test_non_str_raises(value):
         heal(value)
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
+@pytest.mark.parametrize("renderer", PARTIAL_TAKERS, ids=_ids)
 def test_partial_non_str_raises(renderer):
     with pytest.raises(TypeError):
         renderer(b"**bold", partial=True)
