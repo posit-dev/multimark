@@ -167,6 +167,8 @@ for md_file in sorted(source_dir.glob("**/*.md")):
 
 This pattern scales to thousands of files without issue. The C parser handles each
 document in microseconds, so the bottleneck is typically disk I/O rather than rendering.
+To render the files in one call instead, and across threads, read them into a list for
+`markdown_to_html_batch()` (see [Rendering Many Documents](09-performance.qmd#rendering-many-documents)).
 
 ## Normalizing Markdown in a Pre-commit Hook
 
