@@ -413,7 +413,7 @@ def test_json_tagfilter_with_iterator():
     assert markdown_to_json(EXT_TEXT, unsafe=True, extensions=iter(EXT_NAMES)) == expected
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
+@pytest.mark.parametrize("renderer", [*ALL_RENDERERS, _batch_html], ids=_ids)
 def test_partial_with_extensions_none(renderer):
     """`partial=True` heals the text with `extensions=None` as with no extensions."""
     md = "Some **bold"
