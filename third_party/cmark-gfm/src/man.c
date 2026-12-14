@@ -119,7 +119,9 @@ static int S_render_node(cmark_renderer *renderer, cmark_node *node,
     if (entering) {
       CR();
       LIT(".IP ");
-      if (cmark_node_get_list_type(node->parent) == CMARK_BULLET_LIST) {
+      // multimark: an item that's rendered on its own has no list to number it, so
+      // it's a bullet item (upstream numbered it 0)
+      if (cmark_node_get_list_type(node->parent) != CMARK_ORDERED_LIST) {
         LIT("\\[bu] 2");
       } else {
         list_number = cmark_node_get_item_index(node);
