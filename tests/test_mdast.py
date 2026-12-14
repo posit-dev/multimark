@@ -1,6 +1,7 @@
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
@@ -10,7 +11,7 @@ from multimark import Node, NodeType, Options, markdown_to_html, markdown_to_jso
 from multimark import _mdast
 from multimark._binding import lib
 from multimark._cli import main
-from multimark._mdast import _dumps_iteratively, _ends_with_blank_line, _item_spread
+from multimark._mdast import _dumps_iteratively, _ends_with_blank_line, _item_spread, _take_apart
 
 EXTENSIONS = ["table", "strikethrough", "autolink", "tasklist", "math"]
 
@@ -758,6 +759,39 @@ def test_deep_nesting():
         (node,) = node["children"]
         assert node["type"] == "blockquote"
     assert node["children"] == [_paragraph(_text("x"))]
+
+
+@pytest.mark.parametrize("depth", [10, 2 * _mdast._RECURSIVE_LEVELS])
+def test_deep_tree_is_written_and_freed_without_recursion(depth, monkeypatch):
+    """A deep tree isn't given to `json.dumps()`, and it's freed a node at a time. Both would
+    recurse in C, and under WebAssembly (in Pyodide) running out of stack is a fatal error
+    rather than a RecursionError that could be caught."""
+    written_whole = []
+    taken_apart = []
+
+    def dumps(value, **kwargs):
+        if isinstance(value, dict):
+            written_whole.append(value)
+        return json.dumps(value, **kwargs)
+
+    def take_apart(tree):
+        nodes = list(_nodes(tree))
+        _take_apart(tree)
+        taken_apart.extend(nodes)
+
+    monkeypatch.setattr(_mdast, "json", SimpleNamespace(dumps=dumps))
+    monkeypatch.setattr(_mdast, "_take_apart", take_apart)
+    for indent in [None, 1]:
+        written = markdown_to_json("> " * depth + "x", indent=indent)
+        assert len(re.findall('"blockquote"', written)) == depth
+    if depth > _mdast._RECURSIVE_LEVELS:
+        assert written_whole == []
+        # (the root, the block quotes, the paragraph, and the text, twice)
+        assert len(taken_apart) == 2 * (depth + 3)
+        assert not any("children" in node for node in taken_apart)
+    else:
+        assert len(written_whole) == 2
+        assert taken_apart == []
 
 
 # ---------------------------------------------------------------------------
