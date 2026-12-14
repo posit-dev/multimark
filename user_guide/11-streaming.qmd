@@ -191,3 +191,8 @@ arrived.
 Healing parses the text to find the block being written, then rescans that block's inline
 content. That takes one to a few times as long as rendering the text. For a reply of a few
 kilobytes, it's tens of microseconds for each chunk.
+
+To render many replies that are streaming in at the same time, `markdown_to_html_batch()` takes
+`partial=True` too. It heals the replies one after another, since healing is done in Python, and
+then renders them all in one call into C, across threads with `workers=` (see
+[Rendering Many Documents](09-performance.qmd#rendering-many-documents)).
