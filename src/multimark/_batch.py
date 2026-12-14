@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import List, Optional, Sequence
 
 from multimark._binding import ffi, lib
-from multimark._cmark import _build_options, _check_extensions, _get_extension
+from multimark._cmark import _build_options, _check_extensions, _get_extension, _heal_partial
 
 
 def _render_html_chunk(encoded: Sequence[bytes], opts: int, exts) -> List[str]:
@@ -48,6 +48,7 @@ def markdown_to_html_batch(
     footnotes: bool = False,
     extensions: Sequence[str] = (),
     options: int = 0,
+    partial: bool = False,
     workers: Optional[int] = None,
 ) -> List[str]:
     """Render many Markdown documents to HTML in one call.
@@ -66,9 +67,14 @@ def markdown_to_html_batch(
         Number of worker threads. `None` or `1` renders the whole batch in a
         single C call on the current thread. A value `> 1` splits the batch
         into that many chunks rendered concurrently.
+    partial
+        Whether the texts are partial documents that are still arriving, such
+        as LLM replies as they stream in. When `True`, each one is healed before
+        rendering, as with :func:`markdown_to_html` (the healing is done in
+        Python, on the calling thread, before the batch is rendered).
     extensions, options, smart, unsafe, ...
         Same parsing/rendering options as :func:`markdown_to_html`
-        (`math_renderer=`, `url_filter=` and `partial=` aren't taken here).
+        (`math_renderer=` and `url_filter=` aren't taken here).
 
     Returns
     -------
@@ -76,6 +82,8 @@ def markdown_to_html_batch(
         Rendered HTML, in the same order as `texts`.
     """
     extensions = _check_extensions(extensions)
+    if partial:
+        texts = [_heal_partial(t, extensions, footnotes, options) for t in texts]
     opts = _build_options(
         options, hardbreaks, smart, normalize, sourcepos, unsafe, footnotes
     )
