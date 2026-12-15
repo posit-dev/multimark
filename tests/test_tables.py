@@ -465,10 +465,176 @@ def test_to_gt_with_pandas(monkeypatch):
     monkeypatch.setattr(Table, "to_polars", _no_library)
     text = "| a | b |\n|:-:|---|\n| N/A | 1 |\n| **x** |  |\n"
     html = _table(text).to_gt().as_raw_html()
-    # (`N/A` isn't missing, as in the polars DataFrame, and pandas makes `b` a float column)
+    # (`N/A` isn't missing, as in the polars DataFrame, and pandas makes `b` a float column,
+    # whose 1.0 is shown as it's written)
     assert _body(html) == [
         ("gt_center", "N/A"),
-        ("gt_right", "1.0"),
+        ("gt_right", "1"),
         ("gt_center", "x"),
         ("gt_right", ""),
     ]
+    assert _table(text).to_gt()._tbl_data["b"].tolist()[0] == 1.0
+
+
+def test_to_gt_shows_values_as_written():
+    text = "| a | b | c |\n|--:|---|---|\n| 12.50 | true | 1 |\n| 3 | false | 2.0 |\n"
+    gt = _table(text).to_gt()
+    assert [content for _, content in _body(gt.as_raw_html())] == [
+        "12.50", "true", "1",
+        "3", "false", "2.0",
+    ]  # fmt: skip
+    # (the values are numbers and booleans, which GT's formatting methods replace)
+    assert gt._tbl_data.rows() == [(12.5, True, 1.0), (3.0, False, 2.0)]
+    html = gt.fmt_number(columns="a", decimals=1).as_raw_html()
+    assert [content for _, content in _body(html)][::3] == ["12.5", "3.0"]
+
+
+# ---------------------------------------------------------------------------
+# Directives
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '<!-- gt: {"a": 1} -->\n| a |\n|---|\n| 1 |\n',
+        '<!-- gt: {"a": 1} -->\n\n| a |\n|---|\n| 1 |\n',
+        '**Title**\n\n<!--gt:{"a": 1}-->\n| a |\n|---|\n| 1 |\n',
+        '| a |\n|---|\n| 1 |\n<!-- gt: {"a": 1} -->\n',
+        '| a |\n|---|\n| 1 |\n\n<!-- gt: {"a": 1} -->\n\nText.\n',
+        '- item\n\n  <!-- gt: {"a": 1} -->\n  | a |\n  |---|\n  | 1 |\n',
+        '> <!-- gt: {"a": 1} -->\n> | a |\n> |---|\n> | 1 |\n',
+    ],
+)
+def test_directive(text):
+    table = _table(text)
+    assert table.directive == '{"a": 1}'
+    assert table.rows == (("1",),)
+    assert "directive" not in repr(table)
+
+
+def test_directive_over_lines():
+    table = _table('<!-- gt: {"a": 1,\n          "b": 2}\n-->\n| a |\n|---|\n')
+    assert table.directive == '{"a": 1,\n          "b": 2}'
+
+
+def test_directive_between_tables_is_the_next_ones():
+    text = '| a |\n|---|\n\n<!-- gt: {"b": 1} -->\n| b |\n|---|\n\n<!-- gt: {"c": 1} -->\n'
+    assert [table.directive for table in extract_tables(text)] == [None, '{"b": 1}']
+    # (one before a table is its own, even with one after it)
+    text = '<!-- gt: {"a": 1} -->\n| a |\n|---|\n<!-- gt: {"x": 1} -->\n'
+    assert _table(text).directive == '{"a": 1}'
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<!-- a comment -->\n| a |\n|---|\n",
+        "<!-- gt: x --> <b>\n| a |\n|---|\n",
+        "<!-- gt: x --> <!-- y -->\n| a |\n|---|\n",
+        '<div><!-- gt: {"a": 1} --></div>\n\n| a |\n|---|\n',
+        'Text <!-- gt: {"a": 1} -->\n\n| a |\n|---|\n',
+        '<!-- gt: {"a": 1} -->\n\nText.\n\n| a |\n|---|\n',
+    ],
+)
+def test_not_a_directive(text):
+    assert _table(text).directive is None
+
+
+def test_empty_directive():
+    assert _table("<!-- gt: -->\n| a |\n|---|\n").directive == ""
+
+
+def test_directive_doesnt_show():
+    text = '<!-- gt: {"a": 1} -->\n| a |\n|---|\n'
+    assert markdown_to_html(text, extensions=["table"]).startswith("<!-- raw HTML omitted -->\n")
+
+
+def test_to_gt_follows_the_directive(monkeypatch):
+    great_tables = pytest.importorskip("great_tables")
+    pytest.importorskip("polars")
+    calls = []
+
+    def from_markdown(markdown, **kwargs):
+        calls.append((markdown, kwargs))
+        return "made"
+
+    monkeypatch.setattr(great_tables.GT, "from_markdown", from_markdown, raising=False)
+    table = _table('<!-- gt: {"a": 1} -->\n| a |\n|---|\n| 1 |\n')
+    assert table.to_gt(id="x") == "made"
+    assert calls == [(table, {"unsafe": False, "id": "x"})]
+    # (unless it's told not to, which is how `GT.from_markdown()` makes the table)
+    assert table.to_gt(directive=False)._tbl_data.columns == ["a"]
+    assert len(calls) == 1
+
+
+def test_to_gt_without_a_reader_leaves_the_directive_out(monkeypatch):
+    great_tables = pytest.importorskip("great_tables")
+    pytest.importorskip("polars")
+    monkeypatch.delattr(great_tables.GT, "from_markdown", raising=False)
+    table = _table('<!-- gt: {"a": 1} -->\n| a |\n|---|\n| 1 |\n')
+    with pytest.warns(UserWarning, match="newer great_tables"):
+        gt = table.to_gt()
+    assert gt._tbl_data.columns == ["a"]
+
+
+# ---------------------------------------------------------------------------
+# Partial text
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "complete"),
+    [
+        ("| a |\n|---|\n| 1 |", False),
+        ("| a |\n|---|\n| 1 |\n", False),
+        # (a line of text under the table is a row)
+        ("| a |\n|---|\n| 1 |\nmore", False),
+        # (and a lone `-` may yet be a row, as healing holds it back)
+        ("| a |\n|---|\n| 1 |\n-", False),
+        ("| a |\n|---|\n| 1 |\n\n", True),
+        ("| a |\n|---|\n| 1 |\n  \n", True),
+        ("| a |\n|---|\n| 1 |\n# Next", True),
+        ("| a |\n|---|\n| 1 |\n- item", True),
+        ("> | a |\n> |---|\n> | 1 |\n", False),
+        # (a bare `>` may be the start of the next row)
+        ("> | a |\n> |---|\n> | 1 |\n>", False),
+        ("> | a |\n> |---|\n> | 1 |\n>\n", True),
+        ("> | a |\n> |---|\n> | 1 |\n\n", True),
+    ],
+)
+def test_partial_table_is_complete(text, complete):
+    assert _table(text, partial=True).complete is complete
+    # (without `partial=True`, the text is all there is)
+    assert _table(text).complete is True
+
+
+def test_partial_tables():
+    text = "| a |\n|---|\n| 1 |\n\nText.\n\n| b | c |\n|:--|--:|\n| **2** | 3"
+    tables = extract_tables(text, partial=True)
+    assert [table.complete for table in tables] == [True, False]
+    # (the last cell is healed, as `heal()` does)
+    assert tables[1].rows == (("2", "3"),)
+    assert tables[1].markdown == "| b | c |\n| :-- | --: |\n| **2** | 3 |\n"
+    assert "complete=False" in repr(tables[1])
+
+
+def test_partial_header_row_is_a_table():
+    # (healing gives it a delimiter row, as a renderer of the healed text would show)
+    for text in ["Text\n\n| a | b |", "Text\n\n| a | b |\n|--"]:
+        table = _table(text, partial=True)
+        assert (table.header, table.rows, table.complete) == (("a", "b"), (), False)
+    assert extract_tables("Text\n\n| a | b |") == []
+
+
+def test_partial_footnotes_and_extensions():
+    text = "| a |\n|---|\n| ~~x~~[^1] |\n\n[^1]: A **no"
+    table = _table(text, partial=True, footnotes=True, extensions=["strikethrough"])
+    assert (table.rows, table.complete) == ((("x",),), True)
+
+
+def test_partial_text_that_is_finished_is_the_same():
+    for text in FIXTURES:
+        text += "\n\n"
+        tables = extract_tables(text, extensions=EXTENSIONS, partial=True)
+        assert tables == extract_tables(text, extensions=EXTENSIONS)
