@@ -477,6 +477,8 @@ def test_to_gt_with_pandas(monkeypatch):
 
 
 def test_to_gt_shows_values_as_written():
+    pytest.importorskip("polars")
+    pytest.importorskip("great_tables")
     text = "| a | b | c |\n|--:|---|---|\n| 12.50 | true | 1 |\n| 3 | false | 2.0 |\n"
     gt = _table(text).to_gt()
     assert [content for _, content in _body(gt.as_raw_html())] == [
