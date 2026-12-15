@@ -42,6 +42,8 @@ Each `Table` holds:
 | `align` | Each column's alignment: `"left"`, `"center"`, `"right"`, or `None` |
 | `markdown` | The table as Markdown, standing on its own |
 | `start_line`, `end_line` | The lines (1-based) of the header row and the last row |
+| `directive` | The body of a `<!-- gt: ... -->` comment next to the table, or `None` |
+| `complete` | Whether the table is finished (`False` only while it streams in) |
 
 Since the text is parsed, a table is found wherever GFM puts one: in block quotes and list items,
 right under a paragraph (with no blank line between them), and without the pipes at the ends of
@@ -162,4 +164,58 @@ text = """\
 
 html = extract_tables(text)[0].to_gt().as_raw_html()
 re.findall(r"<td[^>]*>(.*?)</td>", html)
+```
+
+## Tables in a Streaming Reply
+
+While a reply streams in, its last table may be only partly written. With `partial=True`, the
+text is healed first, as `heal()` does (so a table is found from its header row on, and its last
+cell is finished off), and each table says whether it's `complete`. A table is finished once
+what comes after it has started: a blank line ends a table, and so does a heading or a list.
+A line of text right under a table is one of its rows, so it doesn't finish the table.
+
+```{python}
+so_far = reply[: reply.index("Prices")]
+[
+    extract_tables(so_far[:-12], partial=True)[0].complete,
+    extract_tables(so_far, partial=True)[0].complete,
+]
+```
+
+That's what a chat app needs to show each table as a Great Tables table once it's finished,
+while the rest of the reply goes on streaming as Markdown.
+
+## Directives for Great Tables
+
+A Markdown table can't show everything a Great Tables table has: a title and subtitle, spanners
+over the column labels, row groups, footnotes and source notes. Great Tables' `as_markdown()`
+writes those in ways that read well (a bold title, `Limits: Storage` for a spanner, a bold row
+for a group), and with `directives=True`, it also writes a comment right before the table that
+says exactly what they are, as Great Tables method calls in JSON:
+
+```markdown
+**Plans**
+
+<!-- gt: {"spec": "great_tables/1", "columns": ["plan", "price"],
+          "calls": [["tab_header", {"title": "Plans"}]]} -->
+| Plan | Price |
+|:-----|------:|
+| Free |     0 |
+```
+
+The comment doesn't show when the Markdown is rendered, and `extract_tables()` gives its body to
+the table as its `directive`. A comment right after a table is its directive too, unless it's
+right before the next table. multimark doesn't read the directive itself: `to_gt()` hands a table
+that has one to Great Tables' `GT.from_markdown()`, which makes the table the directive
+describes (`to_gt(directive=False)` leaves it out).
+
+```{python}
+text = """\
+<!-- gt: {"spec": "great_tables/1", "calls": [["tab_header", {"title": "Plans"}]]} -->
+| Plan | Price |
+|:-----|------:|
+| Free |     0 |
+"""
+
+extract_tables(text)[0].directive
 ```

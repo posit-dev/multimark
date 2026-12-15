@@ -291,8 +291,10 @@ table.header, table.rows
 `table.to_polars()` and `table.to_pandas()` make it a DataFrame, whose `Price` column holds
 numbers, and `table.to_gt()` makes it a [Great Tables](https://posit-dev.github.io/great-tables/)
 table that keeps the columns' alignment and the cells' formatting, ready for GT's methods, like
-`.fmt_currency(columns="Price")`. The
-[Extracting Tables](https://posit-dev.github.io/multimark/user-guide/extracting-tables.html)
+`.fmt_currency(columns="Price")`. While a reply streams in, `extract_tables(text, partial=True)`
+says which tables are `complete`, and a `<!-- gt: ... -->` comment next to a table is its
+`directive`, which Great Tables reads to give the table its title, spanners, groups and notes.
+The [Extracting Tables](https://posit-dev.github.io/multimark/user-guide/extracting-tables.html)
 guide has the details.
 
 ## All Renderer Parameters

@@ -11,12 +11,14 @@ from __future__ import annotations
 import csv
 import io
 import re
+import warnings
 from dataclasses import dataclass, field
 from html import escape
 from typing import TYPE_CHECKING, Any, Callable, Sequence
 
 from multimark._binding import ffi, lib
 from multimark._cmark import _MATH_NODE_TYPE, _check_extensions, _math_tex, _render_html
+from multimark._heal import heal
 from multimark._mdast import _ALIGN
 from multimark._node import parse
 
@@ -30,6 +32,9 @@ _BR = re.compile(r"<br\s*/?>", re.I)
 
 # The characters that HTML needs escaped in a cell's text
 _HTML_SPECIAL = re.compile(r"[&<>]")
+
+# A comment that's a table's directive, which can run over several lines
+_DIRECTIVE = re.compile(r"\s*<!--[ \t]*gt:\s*((?:(?!-->).)*?)\s*-->\s*", re.DOTALL)
 
 # The names of the node types (the extensions' types are only known at run time)
 _type_names: dict[int, str] = {}
@@ -63,6 +68,16 @@ class Table:
 
     end_line : int
         The line of its last row.
+
+    directive : str | None
+        The body of a `<!-- gt: ... -->` comment right before the table (or right after it),
+        which tells Great Tables how to build the table (see `to_gt()`), or `None` if there
+        isn't one. It's given as it's written, without the comment's `<!-- gt:` and `-->`.
+
+    complete : bool
+        Whether the table is finished. It's always `True`, unless the tables were found with
+        `extract_tables(partial=True)`: then it's `False` for a table that's still being
+        written, as no block after it has started yet.
     """
 
     header: tuple[str, ...]
@@ -71,6 +86,8 @@ class Table:
     markdown: str = field(repr=False)
     start_line: int
     end_line: int
+    directive: str | None = field(default=None, repr=False)
+    complete: bool = True
     # (the extensions that the table was parsed with, for reading `markdown` again)
     _extensions: tuple[str, ...] = field(default=("table",), repr=False, compare=False)
 
@@ -144,7 +161,7 @@ class Table:
             raise ImportError("`Table.to_pandas()` needs pandas (`pip install pandas`)") from None
         return pandas.read_csv(io.StringIO(self.to_csv()), **kwargs)
 
-    def to_gt(self, *, unsafe: bool = False, **kwargs: Any) -> GT:
+    def to_gt(self, *, unsafe: bool = False, directive: bool = True, **kwargs: Any) -> GT:
         """The table as a Great Tables table, keeping the look of the Markdown table.
 
         The table's data is its DataFrame, from `to_polars()` (or from `to_pandas()` if
@@ -152,8 +169,9 @@ class Table:
         the GT table keeps what the Markdown table shows: each column's alignment, the
         formatting of the cells and column labels (bold, code, links, and the rest), line
         breaks written as `<br>`, and empty cells, which are left empty. A cell keeps its
-        value (a number in a column of numbers, say) while it shows its formatting, so
-        GT's formatting methods can still be used on its column.
+        value (a number in a column of numbers, say) while it shows its text as it's
+        written (`12.50`, and not `12.5`), so GT's formatting methods can still be used on
+        its column.
 
         A cell that's bold, italic, struck through, or code as a whole (`**12**`, say) is
         given that look with `tab_style()`, so it keeps it when one of GT's formatting
@@ -163,11 +181,20 @@ class Table:
         `markdown_to_html()`, it leaves out raw HTML (except `<br>`) and dangerous URLs
         unless `unsafe=True`.
 
+        A table with a `directive` (a `<!-- gt: ... -->` comment, as Great Tables'
+        `as_markdown(directives=True)` writes) is made by Great Tables' `GT.from_markdown()`,
+        which reads the directive and gives the table what it says: its title, spanners,
+        row groups, footnotes, and the rest.
+
         Parameters
         ----------
         unsafe : bool
             Whether to let raw HTML and dangerous URLs in the cells through. By default,
             this is `False`.
+
+        directive : bool
+            Whether to follow the table's `directive`, if it has one. By default, this is
+            `True`.
 
         **kwargs
             Arguments for `GT()`, such as `rowname_col=` or `id=`.
@@ -183,6 +210,15 @@ class Table:
             raise ImportError(
                 "`Table.to_gt()` needs great_tables (`pip install great_tables`)"
             ) from None
+        if directive and self.directive is not None:
+            # (the directive is Great Tables' to read)
+            if hasattr(GT, "from_markdown"):
+                return GT.from_markdown(self, unsafe=unsafe, **kwargs)
+            warnings.warn(
+                "The table's `<!-- gt: ... -->` directive is left out, as reading it needs a "
+                "newer great_tables (`pip install -U great_tables`)",
+                stacklevel=2,
+            )
         try:
             data = self.to_polars()
         except ImportError:
@@ -213,11 +249,13 @@ class Table:
         # The cells with a look of their own (bold, say) are styled, the other cells with
         # formatting are shown as their HTML, and the text of the rest is escaped (GT 0.x
         # shows a cell's string as HTML, and GT 1.x escapes it, but neither escapes what
-        # `fmt()` gives)
+        # `fmt()` gives). A value that isn't a string is shown as its text when that's
+        # written another way (`12.50` is the number 12.5)
         stub = kwargs.get("rowname_col")
         # (the group labels are made from the column's values, so they can't be styled)
         groups = kwargs.get("groupname_col")
         for j, name in enumerate(names):
+            values = data[name].to_list()
             shown_in: dict[str, list[int]] = {}
             styled: dict[tuple[str, ...], list[int]] = {}
             for i, (row, row_html, row_looks) in enumerate(zip(self.rows, rows_html, rows_looks)):
@@ -226,8 +264,12 @@ class Table:
                 if looks is not None and name != groups:
                     styled.setdefault(looks, []).append(i)
                     shown = None
-                if shown is None and _HTML_SPECIAL.search(row[j]):
-                    shown = escape(row[j], quote=False)
+                text = row[j]
+                if shown is None and (
+                    _HTML_SPECIAL.search(text)
+                    or (text and not isinstance(values[i], str) and str(values[i]) != text)
+                ):
+                    shown = escape(text, quote=False)
                 if shown is not None:
                     shown_in.setdefault(shown, []).append(i)
             for shown, rows in shown_in.items():
@@ -280,6 +322,7 @@ def extract_tables(
     *,
     extensions: Sequence[str] = (),
     footnotes: bool = False,
+    partial: bool = False,
 ) -> list[Table]:
     """Get the tables out of a Markdown document.
 
@@ -294,6 +337,16 @@ def extract_tables(
     and an image is its alt text. A `<br>` is a line break (`\\n`), other HTML tags are left
     out, and so are footnote references.
 
+    A `<!-- gt: ... -->` comment right before a table (or right after it) is the table's
+    `directive`, which says how Great Tables should build it. The comment doesn't show when
+    the Markdown is rendered.
+
+    With `partial=True`, the text is a reply that's still arriving, and each table says
+    whether it's `complete`. A table is finished once what comes after it has started (a
+    blank line ends a table, and so does a heading or a list), and the table being written
+    isn't. The text is healed first, as `heal()` does, so a table is found from its header
+    row on, and its last cell is finished off.
+
     Parameters
     ----------
     text : str
@@ -307,6 +360,12 @@ def extract_tables(
     footnotes : bool
         Whether to parse footnotes, so that tables in footnote definitions are found and
         footnote references are left out of the cells. By default, this is `False`.
+
+    partial : bool
+        Whether the text is still arriving (an LLM's reply as it streams in, say), so that
+        the last table may be unfinished. The lines of a table are then those of the healed
+        text, which has a delimiter row under a header row that's on its own. By default,
+        this is `False`.
 
     Returns
     -------
@@ -351,9 +410,20 @@ def extract_tables(
     ```{python}
     table.to_gt()
     ```
+
+    While a reply streams in, `partial=True` says which tables are finished, so that the
+    finished ones can be shown as Great Tables tables:
+
+    ```{python}
+    so_far = reply[: reply.index("| *Team*")] + "| *Team* | 3"
+    [extract_tables(text, partial=True)[0].complete for text in (so_far, reply)]
+    ```
     """
     exts = ("table", *(name for name in _check_extensions(extensions) if name != "table"))
+    if partial:
+        text = heal(text, extensions=exts, footnotes=footnotes)
     doc = parse(text, extensions=exts, footnotes=footnotes)
+    n_lines = len(text.splitlines())
 
     # The tables, and the footnote references in them
     nodes = []
@@ -418,11 +488,40 @@ def extract_tables(
         finally:
             lib.free(result)
 
-        tables.append(Table(rows[0], tuple(rows[1:]), align, markdown, start, end, exts))
+        # (a directive after the table may be the next table's, which comes first)
+        directive = _directive(lib.cmark_node_previous(node))
+        following = lib.cmark_node_next(node)
+        if directive is None and following != ffi.NULL:
+            after = lib.cmark_node_next(following)
+            if after == ffi.NULL or _type_name(after) != "table":
+                directive = _directive(following)
+
+        tables.append(
+            Table(
+                rows[0],
+                tuple(rows[1:]),
+                align,
+                markdown,
+                start,
+                end,
+                directive=directive,
+                # (a table is finished once a line after it has started)
+                complete=not partial or end < n_lines,
+                _extensions=exts,
+            )
+        )
 
     # (cmark moves footnote definitions to the end of the document)
     tables.sort(key=lambda table: table.start_line)
     return tables
+
+
+def _directive(node) -> str | None:
+    """The body of a `<!-- gt: ... -->` comment, if `node` is an HTML block of one."""
+    if node == ffi.NULL or lib.cmark_node_get_type(node) != lib.CMARK_NODE_HTML_BLOCK:
+        return None
+    found = _DIRECTIVE.fullmatch(_string(lib.cmark_node_get_literal(node)))
+    return None if found is None else found.group(1)
 
 
 def _type_name(node) -> str:
