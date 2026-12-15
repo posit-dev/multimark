@@ -343,25 +343,80 @@ def _body(html):
     return re.findall(r'<td [^>]*?class="gt_row (gt_\w+)"[^>]*>(.*?)</td>', html, re.S)
 
 
+# The style and content of the body's cells (`""` for a cell without a style)
+def _styled(html, tag="td"):
+    pattern = rf'<{tag} (?:style="([^"]*)")?[^>]*?class="gt_row[^"]*"[^>]*>(.*?)</{tag}>'
+    return re.findall(pattern, html, re.S)
+
+
 def test_to_gt():
     html = _gt_html(_table(REPLY))
     assert _labels(html) == [("gt_left", "Plan"), ("gt_right", "Price"), ("gt_right", "Storage")]
     assert [content for _, content in _body(html)] == [
         "Free", "0", "5 GB",
-        "<strong>Pro</strong>", "12", "100 GB",
-        "<em>Team</em>", "30", "1 TB",
+        "Pro", "12", "100 GB",
+        "Team", "30", "1 TB",
     ]  # fmt: skip
     assert {align for align, _ in _body(html)[1::3]} == {"gt_right"}
+    assert _styled(html)[::3] == [
+        ("", "Free"),
+        ("font-weight: bold;", "Pro"),
+        ("font-style: italic;", "Team"),
+    ]
 
 
 def test_to_gt_keeps_the_values():
     pytest.importorskip("polars")
     pytest.importorskip("great_tables")
     gt = _table("| n |\n|---|\n| **12** |\n| 3 |\n").to_gt()
-    assert [content for _, content in _body(gt.as_raw_html())] == ["<strong>12</strong>", "3"]
-    # (the column holds numbers, so GT's formatting methods work on it)
+    assert _styled(gt.as_raw_html()) == [("font-weight: bold;", "12"), ("", "3")]
+    # (the column holds numbers, so GT's formatting methods work on it, and the bold stays)
     html = gt.fmt_number(columns="n", decimals=1).as_raw_html()
-    assert [content for _, content in _body(html)] == ["12.0", "3.0"]
+    assert _styled(html) == [("font-weight: bold;", "12.0"), ("", "3.0")]
+
+
+def test_to_gt_styles_whole_cells():
+    text = (
+        "| a | b |\n|---|---|\n"
+        "| ***x*** | `code` |\n"
+        "| ~~old~~ | **`1 < 2`** |\n"
+        "| **a & b** | **part** of it |\n"
+        "| [**x**](https://example.com) | **x** *y* |\n"
+    )
+    html = _gt_html(_table(text, extensions=EXTENSIONS))
+    assert _styled(html) == [
+        ("font-style: italic;font-weight: bold;", "x"),
+        ("font-family: monospace;", "code"),
+        ("text-decoration: line-through;", "old"),
+        ("font-family: monospace;font-weight: bold;", "1 &lt; 2"),
+        ("font-weight: bold;", "a &amp; b"),
+        # (a cell that's only partly formatted, or a link, is its HTML)
+        ("", "<strong>part</strong> of it"),
+        ("", '<a href="https://example.com"><strong>x</strong></a>'),
+        ("", "<strong>x</strong> <em>y</em>"),
+    ]
+
+
+def test_to_gt_styles_survive_formatting():
+    pytest.importorskip("polars")
+    pytest.importorskip("great_tables")
+    text = "| Plan | Price |\n|:--|--:|\n| **Pro** | **12** |\n| Team | *30* |\n| Max | [99](x) |\n"
+    gt = _table(text).to_gt(rowname_col="Plan").fmt_currency(columns="Price")
+    html = gt.as_raw_html()
+    assert _styled(html, "th") == [("font-weight: bold;", "Pro"), ("", "Team"), ("", "Max")]
+    # (the link is HTML, which the formatting method replaces)
+    assert _styled(html) == [
+        ("font-weight: bold;", "$12.00"),
+        ("font-style: italic;", "$30.00"),
+        ("", "$99.00"),
+    ]
+
+
+def test_to_gt_group_labels_keep_their_html():
+    text = "| g | n |\n|---|---|\n| **Free** | 1 |\n| Paid | 2 |\n"
+    html = _gt_html(_table(text), groupname_col="g")
+    assert "<strong>Free</strong>" in html
+    assert _styled(html) == [("", "1"), ("", "2")]
 
 
 def test_to_gt_formatted_labels_and_names():
@@ -374,8 +429,8 @@ def test_to_gt_escapes_text_and_blanks_empty_cells():
     text = "| a | b |\n|---|---|\n| 1 &lt; 2 &amp; &lt;b&gt; |  |\n| one<br>two | ~~x~~ |\n"
     body = [content for _, content in _body(_gt_html(_table(text)))]
     assert body == ["1 &lt; 2 &amp; &lt;b&gt;", "", "one<br />\ntwo", "~~x~~"]
-    body = [content for _, content in _body(_gt_html(_table(text, extensions=EXTENSIONS)))]
-    assert body[3] == "<del>x</del>"
+    body = _styled(_gt_html(_table(text, extensions=EXTENSIONS)))
+    assert body[3] == ("text-decoration: line-through;", "x")
 
 
 def test_to_gt_is_safe_by_default():
@@ -397,10 +452,10 @@ def test_to_gt_reads_cells_as_cells():
 def test_to_gt_arguments():
     html = _gt_html(_table(REPLY), rowname_col="Plan", id="plans")
     assert 'id="plans"' in html
-    assert re.findall(r'<th [^>]*?class="gt_row gt_left gt_stub"[^>]*>(.*?)</th>', html) == [
-        "Free",
-        "<strong>Pro</strong>",
-        "<em>Team</em>",
+    assert _styled(html, "th") == [
+        ("", "Free"),
+        ("font-weight: bold;", "Pro"),
+        ("font-style: italic;", "Team"),
     ]
 
 
@@ -414,6 +469,6 @@ def test_to_gt_with_pandas(monkeypatch):
     assert _body(html) == [
         ("gt_center", "N/A"),
         ("gt_right", "1.0"),
-        ("gt_center", "<strong>x</strong>"),
+        ("gt_center", "x"),
         ("gt_right", ""),
     ]

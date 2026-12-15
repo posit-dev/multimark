@@ -155,8 +155,13 @@ class Table:
         value (a number in a column of numbers, say) while it shows its formatting, so
         GT's formatting methods can still be used on its column.
 
-        The formatting is written as HTML by multimark, and like `markdown_to_html()`, it
-        leaves out raw HTML (except `<br>`) and dangerous URLs unless `unsafe=True`.
+        A cell that's bold, italic, struck through, or code as a whole (`**12**`, say) is
+        given that look with `tab_style()`, so it keeps it when one of GT's formatting
+        methods is used on its column (`**12**` with `fmt_currency()` is a bold `$12.00`).
+        The formatting of other cells (a link, or a cell that's only partly bold) is written
+        as HTML by multimark, which a formatting method on the column replaces. Like
+        `markdown_to_html()`, it leaves out raw HTML (except `<br>`) and dangerous URLs
+        unless `unsafe=True`.
 
         Parameters
         ----------
@@ -173,7 +178,7 @@ class Table:
             The table, ready for more of GT's methods.
         """
         try:
-            from great_tables import GT, html
+            from great_tables import GT, html, loc, style
         except ImportError:
             raise ImportError(
                 "`Table.to_gt()` needs great_tables (`pip install great_tables`)"
@@ -189,7 +194,7 @@ class Table:
                     "`Table.to_gt()` needs polars or pandas (`pip install polars`)"
                 ) from None
         names = list(data.columns)
-        header_html, rows_html = self._cells_html(unsafe)
+        header_html, rows_html, rows_looks = self._cells_html(unsafe)
 
         gt = GT(data, **kwargs)
         labels: dict[str, Any] = {}
@@ -205,26 +210,48 @@ class Table:
             if columns:
                 gt = gt.cols_align(align=align, columns=columns)
 
-        # The cells with formatting are shown as their HTML, and the text of the others is
-        # escaped (GT 0.x shows a cell's string as HTML, and GT 1.x escapes it, but neither
-        # escapes what `fmt()` gives)
+        # The cells with a look of their own (bold, say) are styled, the other cells with
+        # formatting are shown as their HTML, and the text of the rest is escaped (GT 0.x
+        # shows a cell's string as HTML, and GT 1.x escapes it, but neither escapes what
+        # `fmt()` gives)
+        stub = kwargs.get("rowname_col")
+        # (the group labels are made from the column's values, so they can't be styled)
+        groups = kwargs.get("groupname_col")
         for j, name in enumerate(names):
             shown_in: dict[str, list[int]] = {}
-            for i, (row, row_html) in enumerate(zip(self.rows, rows_html)):
+            styled: dict[tuple[str, ...], list[int]] = {}
+            for i, (row, row_html, row_looks) in enumerate(zip(self.rows, rows_html, rows_looks)):
                 shown = row_html[j]
+                looks = row_looks[j]
+                if looks is not None and name != groups:
+                    styled.setdefault(looks, []).append(i)
+                    shown = None
                 if shown is None and _HTML_SPECIAL.search(row[j]):
                     shown = escape(row[j], quote=False)
                 if shown is not None:
                     shown_in.setdefault(shown, []).append(i)
             for shown, rows in shown_in.items():
                 gt = gt.fmt(_showing(shown), columns=[name], rows=rows)
+            for looks, rows in styled.items():
+                where = loc.stub(rows=rows) if name == stub else loc.body(columns=[name], rows=rows)
+                look = style.text(
+                    weight="bold" if "bold" in looks else None,
+                    style="italic" if "italic" in looks else None,
+                    decorate="line-through" if "line-through" in looks else None,
+                    font="monospace" if "monospace" in looks else None,
+                )
+                gt = gt.tab_style(look, where)
         return gt.sub_missing(missing_text="")
 
-    def _cells_html(self, unsafe: bool) -> tuple[list[str | None], list[list[str | None]]]:
-        """The HTML of the cells in the header and the rows (`None` for a cell of text)."""
+    def _cells_html(
+        self, unsafe: bool
+    ) -> tuple[list[str | None], list[list[str | None]], list[list[tuple[str, ...] | None]]]:
+        """The HTML of the cells in the header and the rows (`None` for a cell of text), and
+        the looks of the rows' cells (see `_cell_looks()`)."""
         n_columns = len(self.header)
         header_html: list[str | None] = [None] * n_columns
         rows_html: list[list[str | None]] = [[None] * n_columns for _ in self.rows]
+        rows_looks: list[list[tuple[str, ...] | None]] = [[None] * n_columns for _ in self.rows]
         opts = lib.CMARK_OPT_UNSAFE if unsafe else 0
 
         # The cells are read again from the table's Markdown (as cells, and not as
@@ -232,17 +259,20 @@ class Table:
         doc = parse(self.markdown, extensions=self._extensions)
         table = lib.cmark_node_first_child(doc._ptr)
         row = ffi.NULL if table == ffi.NULL else lib.cmark_node_first_child(table)
-        for cells in [header_html, *rows_html]:
+        for cells, looks in zip([header_html, *rows_html], [None, *rows_looks]):
             if row == ffi.NULL:
                 break
             cell = lib.cmark_node_first_child(row)
             for j in range(n_columns):
                 if cell == ffi.NULL:
                     break
+                # (the looks are read first, as `_cell_html()` takes the cell's content)
+                if looks is not None:
+                    looks[j] = _cell_looks(cell)
                 cells[j] = _cell_html(cell, opts)
                 cell = lib.cmark_node_next(cell)
             row = lib.cmark_node_next(row)
-        return header_html, rows_html
+        return header_html, rows_html, rows_looks
 
 
 def extract_tables(
@@ -435,6 +465,33 @@ def _cell_text(cell) -> str:
     finally:
         lib.cmark_iter_free(it)
     return "".join(parts).strip()
+
+
+def _cell_looks(cell) -> tuple[str, ...] | None:
+    """The looks of a cell that's bold, italic, struck through, or code as a whole, as the CSS
+    values for them (`("bold",)` for `**12**`), or `None` for any other cell."""
+    looks = set()
+    node = lib.cmark_node_first_child(cell)
+    while True:
+        # (a cell that's one node, all the way down)
+        if node == ffi.NULL or lib.cmark_node_next(node) != ffi.NULL:
+            return None
+        kind = lib.cmark_node_get_type(node)
+        if kind == lib.CMARK_NODE_TEXT:
+            break
+        if kind == lib.CMARK_NODE_CODE:
+            looks.add("monospace")
+            break
+        if kind == lib.CMARK_NODE_STRONG:
+            looks.add("bold")
+        elif kind == lib.CMARK_NODE_EMPH:
+            looks.add("italic")
+        elif _type_name(node) == "strikethrough":
+            looks.add("line-through")
+        else:
+            return None
+        node = lib.cmark_node_first_child(node)
+    return tuple(sorted(looks)) or None
 
 
 def _cell_html(cell, opts: int) -> str | None:

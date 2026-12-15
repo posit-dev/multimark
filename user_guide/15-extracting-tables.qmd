@@ -138,14 +138,18 @@ any table:
 )
 ```
 
-The arguments of `to_gt()` go to `GT()`, as in `to_gt(rowname_col="Plan")`. A formatting method
-used on a cell afterward, like `fmt_currency()` above, takes the place of the cell's Markdown
-formatting.
+The arguments of `to_gt()` go to `GT()`, as in `to_gt(rowname_col="Plan")`.
 
-The formatting is written as HTML by multimark, for GT's HTML output. As in `markdown_to_html()`,
-raw HTML (except `<br>`) and dangerous URLs are left out unless `unsafe=True`, and the text of the
-other cells is escaped. That matters when the table came from an LLM or a user, since the HTML
-goes into the page:
+A cell that's bold, italic, struck through, or code as a whole, like `**Pro**` or `**12**`, gets
+that look from `tab_style()`, so it keeps it under a formatting method: `**12**` with
+`fmt_currency()` is a bold `$12.00`. Being a style, the look is in GT's other outputs too, such as
+gridwell's terminal tables. A formatting method used on any other cell with formatting (a link, or
+a cell that's only partly bold) takes the place of its Markdown formatting.
+
+That other formatting is written as HTML by multimark, for GT's HTML output. As in
+`markdown_to_html()`, raw HTML (except `<br>`) and dangerous URLs are left out unless
+`unsafe=True`, and the text of the other cells is escaped. That matters when the table came from an
+LLM or a user, since the HTML goes into the page:
 
 ```{python}
 import re
