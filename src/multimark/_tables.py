@@ -252,6 +252,8 @@ class Table:
         # `fmt()` gives). A value that isn't a string is shown as its text when that's
         # written another way (`12.50` is the number 12.5)
         stub = kwargs.get("rowname_col")
+        # (a list of columns is a hierarchical stub, whose columns are targeted one by one)
+        stubs = stub if isinstance(stub, list) else [stub]
         # (the group labels are made from the column's values, so they can't be styled)
         groups = kwargs.get("groupname_col")
         for j, name in enumerate(names):
@@ -275,7 +277,13 @@ class Table:
             for shown, rows in shown_in.items():
                 gt = gt.fmt(_showing(shown), columns=[name], rows=rows)
             for looks, rows in styled.items():
-                where = loc.stub(rows=rows) if name == stub else loc.body(columns=[name], rows=rows)
+                where: Any
+                if name not in stubs:
+                    where = loc.body(columns=[name], rows=rows)
+                elif len(stubs) == 1:
+                    where = loc.stub(rows=rows)
+                else:
+                    where = loc.stub(rows=rows, columns=name)
                 look = style.text(
                     weight="bold" if "bold" in looks else None,
                     style="italic" if "italic" in looks else None,
@@ -283,7 +291,9 @@ class Table:
                     font="monospace" if "monospace" in looks else None,
                 )
                 gt = gt.tab_style(look, where)
-        return gt.sub_missing(missing_text="")
+        # (by default, the stub's columns are left out)
+        columns = [name for name in names if name != groups]
+        return gt.sub_missing(columns=columns, missing_text="")
 
     def _cells_html(
         self, unsafe: bool
