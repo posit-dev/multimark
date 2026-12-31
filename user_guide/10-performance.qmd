@@ -1,0 +1,267 @@
+---
+title: "Performance"
+guide-section: "Advanced Usage"
+tags: [Performance]
+freeze: true
+---
+
+multimark parses and renders in C. Here's how it compares with the other Python Markdown
+libraries, what its extensions cost, and how to render many documents at once.
+
+## Benchmark: Markdown to HTML
+
+Each library renders a document of about 4 KB (with headings, lists, code blocks, inline
+formatting, and a table) to HTML, 1,000 times in a row, and the time per call is the best of five
+such runs. The document is a short one repeated 10 times. Each library is set up to render tables
+and strikethrough, except commonmark.py, which has neither.
+
+```{python}
+#| echo: false
+import timeit
+
+# Build a realistic benchmark document
+fence = "```"
+doc = (
+    "# Benchmark Document\n\n"
+    "This is a paragraph with **bold**, *italic*, and `code` formatting.\n\n"
+    "## Lists\n\n"
+    "- First item with a [link](https://example.com)\n"
+    "- Second item with ~~strikethrough~~\n"
+    "- Third item\n\n"
+    "## Code\n\n"
+    f"{fence}python\ndef hello():\n    return \"world\"\n{fence}\n\n"
+    "## Table\n\n"
+    "| Column A | Column B | Column C |\n"
+    "|----------|----------|----------|\n"
+    "| 1        | 2        | 3        |\n"
+    "| 4        | 5        | 6        |\n\n"
+    "> A block quote to round things out.\n\n"
+) * 10  # ~4 KB document
+
+iterations = 1000
+runs = 5
+
+
+def time_us(render):
+    """The time per call in µs, from the fastest of the runs."""
+    return min(timeit.repeat(render, number=iterations, repeat=runs)) / iterations * 1_000_000
+
+
+# --- multimark ---
+from multimark import markdown_to_html
+t_multimark = time_us(lambda: markdown_to_html(doc, extensions=["table", "strikethrough"]))
+
+# --- cmarkgfm ---
+import cmarkgfm
+t_cmarkgfm = time_us(
+    lambda: cmarkgfm.markdown_to_html_with_extensions(doc, extensions=["table", "strikethrough"])
+)
+
+# --- mistune ---
+import mistune
+renderer_mistune = mistune.create_markdown(plugins=["table", "strikethrough"])
+t_mistune = time_us(lambda: renderer_mistune(doc))
+
+# --- markdown-it-py ---
+from markdown_it import MarkdownIt
+md_it = MarkdownIt("gfm-like")
+t_markdown_it = time_us(lambda: md_it.render(doc))
+
+# --- commonmark.py ---
+import commonmark
+t_commonmark = time_us(lambda: commonmark.commonmark(doc))
+```
+
+```{python}
+#| echo: false
+from great_tables import GT, style, loc
+import polars as pl
+
+results = pl.DataFrame({
+    "Package": ["multimark", "cmarkgfm", "mistune", "markdown-it-py", "commonmark.py"],
+    "Engine": ["cmark-gfm (C)", "cmark-gfm (C)", "Pure Python", "Pure Python", "Pure Python"],
+    "Time (µs)": [t_multimark, t_cmarkgfm, t_mistune, t_markdown_it, t_commonmark],
+}).with_columns(
+    pl.col("Time (µs)").round(1),
+    (pl.col("Time (µs)") / t_multimark).round(1).alias("Relative"),
+    pl.col("Time (µs)").alias("Bar"),
+).sort("Time (µs)")
+
+(
+    GT(results)
+    .tab_header(
+        title="Markdown → HTML Benchmark",
+        subtitle=f"{len(doc):,}-byte document, {iterations:,} calls, best of {runs} runs",
+    )
+    .fmt_number("Time (µs)", decimals=1)
+    .fmt_number("Relative", decimals=1, pattern="{x}×")
+    .fmt_nanoplot("Bar", plot_type="bar", autoscale=True)
+    .cols_label(Bar="")
+    .tab_source_note("Lower is better. 'Relative' is normalized to multimark = 1.0×.")
+    .tab_style(
+        style=style.text(weight="bold"),
+        locations=loc.body(rows=pl.col("Package") == "multimark"),
+    )
+    .tab_options(
+        table_width="100%",
+        quarto_disable_processing=True
+    )
+)
+```
+
+```{python}
+#| echo: false
+from IPython.display import Markdown
+
+pure_python = [t_mistune, t_markdown_it, t_commonmark]
+low, high = min(pure_python) / t_multimark, max(pure_python) / t_multimark
+
+Markdown(
+    f"multimark renders the document {low:.0f} to {high:.0f} times faster than the pure-Python "
+    "libraries. cmarkgfm, which wraps the same C library, takes about as long, since the time "
+    "goes to the C code that both of them run. What multimark adds is the rest: the other "
+    "output formats, the syntax tree, and the tools for working with LLM output."
+)
+```
+
+## Why multimark Is Fast
+
+multimark wraps a compiled C library with CFFI. The parsing and rendering happen entirely in C,
+and Python is involved only to make the call and to encode the text as UTF-8 and decode the
+output. A document of a few kilobytes renders in about a tenth of a millisecond, and the cost of
+crossing from Python to C is small next to what a pure-Python parser spends on the same input.
+
+Each call frees its tree and its output buffer before it returns, so rendering many documents
+doesn't build up memory. Python holds only the string that comes back.
+
+## What Extensions Cost
+
+Extensions add work to the parse, and some add more than others. Here's the time for the same
+document with no extensions, with each GFM extension alone, and with all five:
+
+```{python}
+#| echo: false
+gfm = ["table", "strikethrough", "autolink", "tagfilter", "tasklist"]
+ext_cases = [("None", [])] + [(f"`{name}`", [name]) for name in gfm] + [("All five", gfm)]
+t_none = time_us(lambda: markdown_to_html(doc))
+ext_times = [t_none] + [
+    time_us(lambda: markdown_to_html(doc, extensions=exts)) for _, exts in ext_cases[1:]
+]
+
+ext_results = pl.DataFrame({
+    "Extensions": [label for label, _ in ext_cases],
+    "Time (µs)": ext_times,
+}).with_columns(
+    (pl.col("Time (µs)") / t_none).alias("Relative"),
+)
+
+(
+    GT(ext_results)
+    .tab_header(
+        title="The Cost of Each Extension",
+        subtitle=f"{len(doc):,}-byte document, {iterations:,} calls, best of {runs} runs",
+    )
+    .fmt_markdown("Extensions")
+    .fmt_number("Time (µs)", decimals=1)
+    .fmt_number("Relative", decimals=2, pattern="{x}×")
+    .tab_source_note("'Relative' is relative to no extensions.")
+    .tab_options(
+        table_width="100%",
+        quarto_disable_processing=True
+    )
+)
+```
+
+The `table` extension costs the most, since it checks every paragraph for the start of a table,
+and `autolink` is next, since it checks the text for URLs. `tagfilter` and `tasklist` cost next
+to nothing. So it's worth leaving `table` off for documents that don't have tables.
+
+## Rendering Many Documents
+
+`markdown_to_html_batch()` renders a list of documents to HTML in one call. It takes most of
+the options that `markdown_to_html()` does, and returns the HTML in the order of the documents:
+
+```python
+from multimark import markdown_to_html_batch
+
+pages = markdown_to_html_batch(texts, extensions=["table", "strikethrough"], workers=4)
+```
+
+The loop that parses and renders each document runs in C, with the GIL released for the whole
+batch. With `workers=`, the batch is split among that many threads, which run on separate cores
+at the same time. Here, 1,000 copies of the document above are rendered in a Python loop with
+`markdown_to_html()`, and with `markdown_to_html_batch()` on one thread and on more:
+
+```{python}
+#| echo: false
+import os
+from multimark import markdown_to_html_batch
+
+docs = [doc] * 1_000
+extensions = ["table", "strikethrough"]
+repeats = 10
+
+def time_ms(render):
+    return timeit.timeit(render, number=repeats) / repeats * 1_000
+
+t_loop = time_ms(lambda: [markdown_to_html(d, extensions=extensions) for d in docs])
+thread_counts = [1, 2, 4, 8]
+t_batch = [
+    time_ms(lambda: markdown_to_html_batch(docs, extensions=extensions, workers=n))
+    for n in thread_counts
+]
+```
+
+```{python}
+#| echo: false
+batch_results = pl.DataFrame({
+    "Call": ["`markdown_to_html()` in a loop"]
+    + ["`markdown_to_html_batch()`"] * len(thread_counts),
+    "Threads": [1] + thread_counts,
+    "Time (ms)": [t_loop] + t_batch,
+}).with_columns(
+    (t_loop / pl.col("Time (ms)")).alias("Speedup"),
+)
+
+(
+    GT(batch_results)
+    .tab_header(
+        title="Rendering 1,000 Documents",
+        subtitle=f"{len(doc):,}-byte documents, average of {repeats} runs",
+    )
+    .fmt_markdown("Call")
+    .fmt_number("Time (ms)", decimals=1)
+    .fmt_number("Speedup", decimals=1, pattern="{x}×")
+    .tab_source_note(
+        "Lower is better. 'Speedup' is relative to the loop. "
+        f"Run on a machine with {os.cpu_count()} CPU cores."
+    )
+    .tab_options(
+        table_width="100%",
+        quarto_disable_processing=True
+    )
+)
+```
+
+On one thread, the batch takes about as long as the loop, since a document of this size takes
+much longer to render than the Python call that starts it. Batching saves more with short
+documents, like the messages in a chat. The speedup comes from the threads, and how many of them
+pay off depends on the machine and the documents, so it's worth timing a few values of
+`workers=`.
+
+## Tips for Maximum Throughput
+
+::: {.details summary="Performance tips" type="tip" icon="zap"}
+
+**Turn on only the extensions you use.** `table` and `autolink` add the most time (see
+[What Extensions Cost](#what-extensions-cost)).
+
+**Render many documents in one call.** `markdown_to_html_batch()` renders a list of
+documents with a single call into C, and `workers=` spreads them across threads (see
+[Rendering Many Documents](#rendering-many-documents)).
+
+**Parse once for several formats.** To render a document in more than one format, `parse()` it
+once and call the tree's `render_html()`, `render_latex()`, and so on, which don't parse it
+again (see [Parsing and AST](07-parsing-and-ast.qmd)).
+
+:::
