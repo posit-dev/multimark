@@ -1,0 +1,412 @@
+/* The User Guide's diagrams (drawn by user_guide/_diagrams, and played by diagrams.js), in the
+   homepage's colors */
+
+.mm-dg {
+  --mm-ink: var(--gd-text-primary, #0f172a);
+  --mm-muted: var(--gd-text-muted, #64748b);
+  --mm-surface: var(--gd-bg-secondary, #f6f7f9);
+  --mm-panel: var(--gd-bg-primary, #fff);
+  --mm-border: var(--gd-border-color, #e2e5ea);
+  --mm-grid: rgba(15, 23, 42, 0.05);
+  --mm-edge: #a3acb9;
+  --mm-accent: #6d28d9;
+  --mm-html: #e11d48;
+  --mm-latex: #ea580c;
+  --mm-man: #ca8a04;
+  --mm-commonmark: #059669;
+  --mm-xml: #0284c7;
+  --mm-plaintext: #7c3aed;
+  --mm-mono: var(--bs-font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --mm-c: var(--mm-accent);
+  position: relative;
+  margin: 1.25rem 0 1.5rem;
+  border: 1px solid var(--mm-border);
+  border-radius: 14px;
+  background:
+    linear-gradient(var(--mm-grid) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--mm-grid) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--mm-panel);
+}
+
+:is(body.quarto-dark, html.quarto-dark, [data-bs-theme="dark"]) .mm-dg {
+  --mm-ink: var(--gd-text-primary, #e6edf3);
+  --mm-muted: var(--gd-text-muted, #8b949e);
+  --mm-surface: var(--gd-bg-secondary, #161b22);
+  --mm-panel: var(--gd-bg-primary, #0d1117);
+  --mm-border: var(--gd-border-color, #30363d);
+  --mm-grid: rgba(230, 237, 243, 0.05);
+  --mm-edge: #5d6672;
+  --mm-accent: #a78bfa;
+  --mm-html: #ff5c7a;
+  --mm-latex: #ff9147;
+  --mm-man: #ffd23f;
+  --mm-commonmark: #3ddc97;
+  --mm-xml: #38bdf8;
+  --mm-plaintext: #a78bfa;
+}
+
+.mm-dg .mm-k-ink { --mm-c: var(--mm-ink); }
+.mm-dg .mm-k-accent { --mm-c: var(--mm-accent); }
+.mm-dg .mm-k-html { --mm-c: var(--mm-html); }
+.mm-dg .mm-k-latex { --mm-c: var(--mm-latex); }
+.mm-dg .mm-k-man { --mm-c: var(--mm-man); }
+.mm-dg .mm-k-commonmark { --mm-c: var(--mm-commonmark); }
+.mm-dg .mm-k-xml { --mm-c: var(--mm-xml); }
+.mm-dg .mm-k-plaintext { --mm-c: var(--mm-plaintext); }
+
+/* (Wide enough to read on a phone, where it scrolls sideways) */
+.mm-dg-stage {
+  overflow-x: auto;
+  border-radius: inherit;
+}
+
+.mm-dg-canvas {
+  min-width: 34rem;
+}
+
+.mm-dg-canvas > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Until it comes into view, the parts that come in are hidden */
+.mm-dg-armed :is(.mm-dg-rise, .mm-dg-fade, .mm-dg-draw) {
+  opacity: 0;
+}
+
+/* ── Text ──────────────────────────────────────────────────────────────────────────────────── */
+
+.mm-dg text {
+  fill: var(--mm-ink);
+  font-family: var(--bs-body-font-family, Lato, sans-serif);
+  font-size: 13px;
+}
+
+.mm-dg .mm-dg-code {
+  font-family: var(--mm-mono);
+  font-size: 12px;
+}
+
+.mm-dg .mm-dg-bold {
+  font-weight: 700;
+}
+
+.mm-dg .mm-dg-small {
+  fill: var(--mm-muted);
+  font-size: 11.5px;
+}
+
+.mm-dg .mm-dg-label {
+  font-size: 12px;
+}
+
+.mm-dg .mm-dg-small-code {
+  font-size: 11px;
+}
+
+.mm-dg .mm-dg-muted {
+  fill: var(--mm-muted);
+}
+
+.mm-dg .mm-dg-ink {
+  fill: var(--mm-ink);
+}
+
+.mm-dg .mm-dg-mark {
+  fill: var(--mm-accent);
+  font-weight: 700;
+}
+
+.mm-dg .mm-dg-eyebrow {
+  fill: var(--mm-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.mm-dg .mm-dg-zone-label {
+  fill: var(--mm-muted);
+  font-size: 12px;
+  font-weight: 700;
+  transition: fill 0.2s;
+}
+
+.mm-dg a:hover .mm-dg-zone-label {
+  fill: var(--mm-accent);
+}
+
+/* ── Boxes and edges ───────────────────────────────────────────────────────────────────────── */
+
+.mm-dg a {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.mm-dg .mm-dg-box {
+  fill: var(--mm-surface);
+  stroke: var(--mm-border);
+  stroke-width: 1.2;
+  transition:
+    fill 0.3s,
+    stroke 0.3s;
+}
+
+.mm-dg :is(.mm-on, a:hover > .mm-dg-part) > .mm-dg-box {
+  fill: color-mix(in srgb, var(--mm-c) 10%, var(--mm-surface));
+  stroke: var(--mm-c);
+}
+
+.mm-dg .mm-left > .mm-dg-box {
+  stroke: color-mix(in srgb, var(--mm-c) 45%, var(--mm-border));
+}
+
+.mm-dg .mm-dg-rule {
+  fill: none;
+  stroke: var(--mm-border);
+  stroke-width: 1;
+}
+
+.mm-dg .mm-dg-line {
+  fill: none;
+  stroke: var(--mm-edge);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.3s;
+}
+
+.mm-dg .mm-dg-dashed .mm-dg-line {
+  stroke-dasharray: 4 4;
+}
+
+.mm-dg .mm-dg-head {
+  fill: var(--mm-edge);
+  transition: fill 0.3s;
+}
+
+.mm-dg .mm-on > .mm-dg-line {
+  stroke: var(--mm-c);
+}
+
+.mm-dg .mm-on > .mm-dg-head {
+  fill: var(--mm-c);
+}
+
+.mm-dg .mm-dg-chip > rect {
+  fill: var(--mm-panel);
+  stroke: var(--mm-border);
+  stroke-width: 1.2;
+  transition:
+    fill 0.3s,
+    stroke 0.3s;
+}
+
+.mm-dg :is(.mm-dg-chip.mm-on, a:hover > .mm-dg-chip) > rect {
+  fill: color-mix(in srgb, var(--mm-c) 10%, var(--mm-panel));
+  stroke: var(--mm-c);
+}
+
+.mm-dg .mm-dg-chip-text {
+  font-size: 11px;
+}
+
+/* A group's functions, a row each */
+.mm-dg .mm-dg-hit {
+  fill: transparent;
+  stroke: none;
+  transition: fill 0.3s;
+}
+
+.mm-dg :is(.mm-dg-row.mm-on, a:hover > .mm-dg-row) > .mm-dg-hit {
+  fill: color-mix(in srgb, var(--mm-c) 14%, transparent);
+}
+
+.mm-dg .mm-dg-dot {
+  fill: var(--mm-c);
+}
+
+.mm-dg .mm-dg-row text {
+  transition: fill 0.3s;
+}
+
+.mm-dg a:hover > .mm-dg-row text {
+  fill: var(--mm-c);
+}
+
+/* The packets that travel along the edges */
+.mm-dg .mm-dg-packet {
+  fill: var(--mm-c);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mm-dg .mm-dg-halo {
+  opacity: 0.22;
+}
+
+:is(body.quarto-dark, html.quarto-dark, [data-bs-theme="dark"]) .mm-dg .mm-dg-packet {
+  filter: drop-shadow(0 0 4px var(--mm-c));
+}
+
+@media print {
+  .mm-dg .mm-dg-packet {
+    display: none;
+  }
+}
+
+/* ── How the pieces fit ────────────────────────────────────────────────────────────────────── */
+
+.mm-dg .mm-dg-twig {
+  fill: none;
+  stroke: var(--mm-edge);
+  stroke-width: 1;
+}
+
+.mm-dg .mm-dg-caption text {
+  transition: fill 0.2s;
+}
+
+.mm-dg a:hover > .mm-dg-caption text {
+  fill: var(--mm-accent);
+}
+
+/* ── The tree ──────────────────────────────────────────────────────────────────────────────── */
+
+.mm-dg .mm-dg-badge {
+  fill: color-mix(in srgb, var(--mm-c) 14%, var(--mm-panel));
+  stroke: color-mix(in srgb, var(--mm-c) 55%, transparent);
+  stroke-width: 1;
+  transition: fill 0.3s;
+}
+
+.mm-dg .mm-dg-badge-num {
+  fill: var(--mm-c);
+  font-size: 10px;
+  font-weight: 700;
+  transition: fill 0.3s;
+}
+
+.mm-dg .mm-on .mm-dg-badge {
+  fill: var(--mm-c);
+}
+
+.mm-dg .mm-on .mm-dg-badge-num {
+  fill: var(--mm-panel);
+}
+
+.mm-dg .mm-dg-event {
+  font-size: 11.5px;
+}
+
+.mm-dg .mm-dg-ev-enter {
+  fill: var(--mm-commonmark);
+  font-weight: 700;
+}
+
+.mm-dg .mm-dg-ev-exit {
+  fill: var(--mm-html);
+  font-weight: 700;
+}
+
+/* ── The leak ──────────────────────────────────────────────────────────────────────────────── */
+
+.mm-dg .mm-dg-life {
+  fill: none;
+  stroke: var(--mm-edge);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+.mm-dg .mm-dg-note > .mm-dg-box {
+  fill: color-mix(in srgb, var(--mm-c) 6%, var(--mm-panel));
+  stroke: color-mix(in srgb, var(--mm-c) 35%, var(--mm-border));
+}
+
+.mm-dg .mm-dg-note.mm-on > .mm-dg-box {
+  fill: color-mix(in srgb, var(--mm-c) 14%, var(--mm-panel));
+  stroke: var(--mm-c);
+}
+
+.mm-dg .mm-dg-band {
+  transition: opacity 0.4s;
+}
+
+.mm-dg .mm-dg-band.mm-dim {
+  opacity: 0.35;
+}
+
+.mm-dg .mm-dg-band-bg {
+  fill: color-mix(in srgb, var(--mm-c) 4%, transparent);
+  stroke: color-mix(in srgb, var(--mm-c) 30%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+  transition:
+    fill 0.4s,
+    stroke 0.4s;
+}
+
+.mm-dg .mm-dg-band.mm-on > .mm-dg-band-bg {
+  fill: color-mix(in srgb, var(--mm-c) 9%, transparent);
+  stroke: color-mix(in srgb, var(--mm-c) 70%, transparent);
+}
+
+.mm-dg .mm-dg-band-tab {
+  fill: var(--mm-panel);
+  stroke: color-mix(in srgb, var(--mm-c) 45%, transparent);
+  stroke-width: 1;
+}
+
+.mm-dg .mm-dg-band-label {
+  fill: var(--mm-c);
+  font-weight: 700;
+}
+
+.mm-dg .mm-dg-blocked {
+  fill: none;
+  stroke: var(--mm-c);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* ── Both ends of an LLM app ───────────────────────────────────────────────────────────────── */
+
+.mm-dg .mm-dg-docs > .mm-dg-box {
+  fill: transparent;
+  stroke: transparent;
+}
+
+.mm-dg .mm-dg-page {
+  fill: var(--mm-panel);
+  stroke: var(--mm-edge);
+  stroke-width: 1.1;
+  transition: stroke 0.3s;
+}
+
+.mm-dg .mm-dg-docs.mm-on .mm-dg-page {
+  stroke: var(--mm-c);
+}
+
+.mm-dg .mm-dg-scribble {
+  stroke: var(--mm-edge);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.mm-dg .mm-dg-model-body {
+  fill: var(--mm-surface);
+  stroke-width: 2.2;
+}
+
+.mm-dg .mm-dg-model-ring {
+  fill: none;
+  stroke: var(--mm-accent);
+  stroke-width: 1.2;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.mm-dg .mm-dg-model.mm-on .mm-dg-model-ring {
+  opacity: 0.45;
+}
