@@ -40,6 +40,58 @@ class Options(IntFlag):
     into a single reusable value, or when working with GFM-specific flags that do not
     have dedicated keyword arguments.
 
+    Attributes
+    ----------
+    DEFAULT
+        No flags (the value `0`).
+
+    SOURCEPOS
+        Include source position attributes (as `sourcepos=True` does).
+
+    HARDBREAKS
+        Render soft line breaks as hard line breaks (as `hardbreaks=True` does).
+
+    SAFE
+        Has no effect, since leaving out raw HTML and dangerous URLs is the default.
+
+    UNSAFE
+        Allow raw HTML and dangerous URLs through to the output (as `unsafe=True` does).
+
+    NOBREAKS
+        Render soft line breaks as spaces.
+
+    NORMALIZE
+        Has no effect, like `normalize=True`: cmark-gfm always merges adjacent text nodes.
+
+    VALIDATE_UTF8
+        Replace invalid UTF-8 sequences. It has no effect from Python, where a `str`
+        always encodes to valid UTF-8.
+
+    SMART
+        Convert straight quotes to curly quotes, `--` and `---` to dashes, and `...` to
+        ellipses (as `smart=True` does).
+
+    GITHUB_PRE_LANG
+        Write a code block's language as a `lang` attribute on its `<pre>`, rather than as
+        a `class` on its `<code>`.
+
+    LIBERAL_HTML_TAG
+        Take anything in angle brackets that isn't a valid HTML tag (like `<a_b>`) as raw
+        HTML too, rather than as text.
+
+    FOOTNOTES
+        Parse footnotes (as `footnotes=True` does).
+
+    STRIKETHROUGH_DOUBLE_TILDE
+        Make strikethrough need `~~`, and not take a single `~` for it.
+
+    TABLE_PREFER_STYLE_ATTRIBUTES
+        Write a table's alignment as `style="text-align: ..."`, rather than as `align`.
+
+    FULL_INFO_STRING
+        Write the rest of a code block's info string, after the language, as a `data-meta`
+        attribute.
+
     Examples
     --------
     Combine multiple flags with the `|` operator:
