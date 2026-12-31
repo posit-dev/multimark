@@ -180,8 +180,8 @@ def markdown_to_json(
         The number of spaces to indent each level of the JSON by, for reading it. By
         default, this is `None`, which writes the JSON on one line, with no spaces.
 
-    Keyword Arguments vs. Options Flags
-    ------------------------------------
+    Keyword Arguments and Options Flags
+    -----------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
     shortcuts for the most common `Options` flags. When both styles are provided, they
     are merged via OR. See `markdown_to_html()` for a detailed explanation.
@@ -190,6 +190,15 @@ def markdown_to_json(
     -------
     str
         The JSON for the document's `root` node.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `extensions=` isn't a sequence of extension names (a
+        single string, say), or if `url_filter` returns something other than a `str` or
+        `None`.
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
 
     Examples
     --------
