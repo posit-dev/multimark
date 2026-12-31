@@ -4,14 +4,14 @@ guide-section: "Core Concepts"
 tags: [HTML, LaTeX, XML]
 ---
 
-This page explores the six output formats that multimark can produce from a single Markdown input, showing what each format looks like and when to reach for it.
+multimark renders a Markdown document in six formats. Here's what each one looks like, and when
+to use it.
 
 ## Six Renderers, One Parser
 
-All six output renderers share the same underlying parser. The Markdown is parsed once
-into an abstract syntax tree (AST), and then a format-specific renderer walks the tree
-to produce output. This means that parsing behavior (extensions, options) is consistent
-regardless of which renderer you choose.
+All six renderers share the same parser. The Markdown is parsed into an abstract syntax tree
+(AST), and then a renderer for the format walks the tree to write the output. So the parsing
+(with its extensions and options) is the same whichever renderer you choose.
 
 The renderers are:
 
@@ -23,12 +23,13 @@ The renderers are:
 - `markdown_to_plaintext()` for readable text
 
 Each is a standalone function that you call with a Markdown string and optional
-parameters.
+parameters. A seventh function, `markdown_to_json()`, gives the tree itself, as JSON (see
+[JSON and mdast](15-json-ast.qmd)).
 
 ## HTML
 
-HTML is the most common output format. It produces well-formed fragments suitable for
-embedding in web pages, documentation systems, or email templates.
+HTML is the most common output format. The renderer writes fragments, to put in web pages,
+documentation, or email templates.
 
 ```{python}
 from multimark import markdown_to_html
@@ -36,7 +37,7 @@ from multimark import markdown_to_html
 doc = """\
 ## Features
 
-Multimark is **fast** and supports:
+multimark is **fast** and supports:
 
 1. CommonMark
 2. GFM extensions
@@ -46,19 +47,22 @@ Multimark is **fast** and supports:
 print(markdown_to_html(doc))
 ```
 
-The HTML renderer supports one parameter that the others do not: `sourcepos`. When
-enabled, each block-level element receives a `data-sourcepos` attribute indicating its
-line and column range in the original Markdown source. This is useful for building
-editors or tools that map rendered output back to source positions.
+`sourcepos=True` adds a `data-sourcepos` attribute to each block-level element, with its line
+and column range in the Markdown source. That helps editors and other tools map the output back
+to the source. `markdown_to_xml()` takes `sourcepos=` too.
 
 ```{python}
 print(markdown_to_html("# Title\n\nParagraph\n", sourcepos=True))
 ```
 
+The HTML renderer also has a parameter that no other renderer has: `math_renderer=`, which
+typesets TeX math as the HTML is made (see
+[Rendering Math Yourself](03-gfm-extensions.qmd#rendering-math-yourself)).
+
 ## LaTeX
 
-The LaTeX renderer produces fragments suitable for inclusion in a `.tex` document.
-Headings map to sectioning commands, inline formatting maps to text commands, and code
+The LaTeX renderer writes fragments to put in a `.tex` document. Headings become sectioning
+commands (`\section`, `\subsection`, and so on), inline formatting becomes text commands, and code
 blocks use `verbatim` environments.
 
 ```{python}
@@ -75,6 +79,19 @@ This is **bold** and *italic* with `inline code`.
 print(markdown_to_latex(doc))
 ```
 
+The output uses commands from three LaTeX packages, so the document's preamble needs to load
+them:
+
+```latex
+\usepackage{hyperref}         % \href and \url, for links
+\usepackage{graphicx}         % \includegraphics, for images
+\usepackage[normalem]{ulem}   % \sout, for strikethrough
+```
+
+The `normalem` option keeps `\emph` as italics, which ulem would otherwise underline. A table is
+put in a `table` float, so LaTeX places it where it fits, which may not be exactly where it was
+in the Markdown.
+
 ### Line Wrapping
 
 The `width` parameter controls line wrapping in the LaTeX output. A value of `0`
@@ -86,39 +103,42 @@ long_para = "This is a sentence that demonstrates line wrapping. " * 5
 print(markdown_to_latex(long_para, width=60))
 ```
 
-Wrapping makes the LaTeX source more readable and produces cleaner diffs in version
-control.
+Wrapping makes the LaTeX source easier to read.
 
 ## Man Pages
 
-The groff man page renderer produces output compatible with the `man` command and
-related roff-based toolchains. Formatting uses font-switching requests and standard man
-macros.
+The man page renderer writes groff, for the `man` command and other roff-based tools.
+Formatting uses font-switching requests and the standard man macros.
 
 ```{python}
 from multimark import markdown_to_man
 
 doc = """\
-## Synopsis
+# NAME
 
-**multimark** - Python bindings for cmark-gfm
+multimark - convert Markdown to other formats
 
-## Description
+# DESCRIPTION
 
-Converts *Markdown* to multiple output formats.
+Converts *Markdown* to HTML, LaTeX, **man** pages, and more.
 """
 
 print(markdown_to_man(doc))
 ```
 
-Like LaTeX, the man renderer supports `width` for line wrapping. Setting this to 72 or
-78 matches common man page formatting conventions.
+A level-1 heading becomes a `.SH` section, and deeper headings become `.SS` subsections, so write
+a man page's sections (NAME, SYNOPSIS, DESCRIPTION, and so on) as level-1 headings, in upper case
+as man pages have them. The output has no `.TH` line, which starts a man page with its title, so
+add one before it ([Creating Man Pages](09-recipes.qmd#creating-man-pages-for-cli-tools) shows
+how).
+
+Like LaTeX, the man renderer takes `width=` for line wrapping. A width of 72 or 78 is what man
+pages usually have.
 
 ## XML
 
-The XML renderer produces a structured representation of the parsed AST. Every Markdown
-construct becomes a named XML element, making this format ideal for debugging, testing,
-or feeding into XML-based toolchains.
+The XML renderer writes out the parsed AST. Each node becomes an XML element named for its
+type, so this format suits debugging, testing, and XML-based toolchains.
 
 ```{python}
 from multimark import markdown_to_xml
@@ -133,9 +153,8 @@ and so on.
 
 ### Inspecting Document Structure
 
-The XML format is particularly valuable when you need to understand exactly how the
-parser interprets a given input. Ambiguous constructs or edge cases become immediately
-clear in the AST representation.
+The XML shows how the parser read an input, which helps with constructs that could be read
+more than one way:
 
 ```{python}
 # How does the parser handle nested emphasis?
@@ -143,10 +162,13 @@ tricky = "***bold and italic***\n"
 print(markdown_to_xml(tricky))
 ```
 
+The parser reads `***` as emphasis around strong emphasis: the `<emph>` element holds a
+`<strong>`, which holds the text. The HTML renderer writes the same nesting, as `<em><strong>`.
+
 ## CommonMark (Normalization)
 
-The CommonMark renderer parses Markdown and re-renders it in a canonical form. Different
-but semantically equivalent inputs produce identical output after normalization.
+The CommonMark renderer parses Markdown and writes it back out in a canonical form. Inputs that
+are written differently but mean the same thing give the same output:
 
 ```{python}
 from multimark import markdown_to_commonmark
@@ -162,15 +184,16 @@ for md in inputs:
     print(repr(markdown_to_commonmark(md)))
 ```
 
-All three inputs normalize to the same canonical form. This is useful for enforcing
-consistent formatting across a document or codebase, and for testing that
-transformations preserve semantics.
+All three inputs normalize to the same canonical form. This is useful for comparing documents,
+and for testing that a transformation keeps a document's meaning. The output is canonical rather
+than tidy, though: it escapes characters that could be read as markup, such as `!` and `_`, and
+writes lists and other blocks in its own style. So it isn't meant for reformatting files that
+people edit.
 
 ### Round-Trip Stability
 
-A key property of the CommonMark renderer is round-trip stability: normalizing an
-already-normalized document produces the same output. This means you can apply it
-idempotently.
+Normalizing a document that's already normalized gives the same output, so it's safe to
+normalize more than once:
 
 ```{python}
 original = "- First\n- Second\n- Third\n"
@@ -204,7 +227,8 @@ This uses cmark-gfm's readable plaintext format, not strict removal of all marku
 - Task lists retain `[x]` and `[ ]` markers.
 - Strikethrough text is surrounded by single tildes, such as `~deleted~`.
 - Math from the `math` extension keeps its TeX between `$` or `$$` delimiters.
-- Enabled footnotes retain numbered references and definitions.
+- With `footnotes=True`, references are numbered `[^1]`, `[^2]`, and so on, and the notes are
+  written at the end.
 - Inline HTML tags are omitted; raw HTML blocks are omitted **including their text**.
   `unsafe=True` does not change this behavior.
 
@@ -239,7 +263,7 @@ See [TeX Math](03-gfm-extensions.qmd#tex-math) for the delimiter rules.
 
 ## Choosing a Format
 
-The right renderer depends on your downstream pipeline. Here is a quick decision guide.
+The right renderer depends on what reads the output:
 
 ::: {.details .open summary="When to use each format" icon="compass"}
 
@@ -254,10 +278,13 @@ typesetting system.
 **XML** when you need to inspect the AST, run XPath queries, or feed structured data
 into an XML pipeline.
 
-**CommonMark** when you want to normalize formatting, enforce style consistency, or
-verify round-trip stability of your Markdown processing pipeline.
+**CommonMark** when you want to compare documents by their content (as for a cache key), or
+check that your Markdown processing keeps a document's meaning.
 
 **Plain text** when you want readable text without most Markdown formatting, while
 retaining lists and paragraph structure.
+
+**JSON** (`markdown_to_json()`) when JavaScript or another tool needs the syntax tree (see
+[JSON and mdast](15-json-ast.qmd)).
 
 :::
