@@ -4,12 +4,12 @@ guide-section: "Getting Started"
 tags: [Tutorial, HTML]
 ---
 
-This page walks you through the essentials of converting Markdown to HTML with multimark, covering inline formatting, block elements, smart punctuation, and safe HTML handling.
+Converting Markdown to HTML takes one function call. Here's that call, and what it does with
+inline formatting, blocks, punctuation, and raw HTML.
 
 ## Your First Conversion
 
-The most common task is converting Markdown to HTML. Import the renderer and pass it a
-string.
+Import the renderer and pass it a string:
 
 ```{python}
 from multimark import markdown_to_html
@@ -26,33 +26,33 @@ the string with newlines expanded, making the HTML structure easy to read. Witho
 and surrounding quotes), which is harder to scan visually.
 :::
 
-The output is a complete HTML fragment with proper block-level structure. Headings become
-`<h1>` through `<h6>` elements, paragraphs are wrapped in `<p>` tags, and inline
-formatting maps to `<strong>` and `<em>`.
+The output is an HTML fragment, with no `<html>` or `<body>` around it. Headings become `<h1>`
+through `<h6>` elements, paragraphs are wrapped in `<p>` tags, and inline formatting maps to
+`<strong>` and `<em>`.
 
 ## Working with Inline Formatting
 
-Markdown supports a rich set of inline constructs. Multimark handles all of them
-correctly, including nested formatting.
+Inline formatting can be nested, as in `***bold italic***`, which is both:
 
 ```{python}
 text = """
 This has **bold**, *italic*, `inline code`, and ***bold italic***.
 
-Here is a [link](https://example.com) and an ![image](logo.png "alt text").
+Here is a [link](https://example.com), an ![a logo](logo.png "Our logo"), and some
+arithmetic: 5 < 6 & 7 > 3.
 """
 
 print(markdown_to_html(text))
 ```
 
-Notice that the raw HTML output includes proper attribute encoding and escaping. Special
-characters like `<`, `>`, and `&` in your Markdown text are escaped automatically in the
-HTML output.
+An image's description (`a logo`) becomes its `alt` text, and the quoted string after the URL
+becomes its `title`. The `<`, `&`, and `>` in the text are escaped as `&lt;`, `&amp;`, and `&gt;`,
+so they show as written rather than being read as HTML.
 
 ## Block-Level Elements
 
-Beyond paragraphs and headings, Markdown supports block quotes, code blocks, and lists.
-Each renders to its corresponding HTML structure.
+Beyond paragraphs and headings, Markdown has block quotes, code blocks, and lists. Each renders
+to its HTML counterpart:
 
 ```{python}
 fence = "```"
@@ -70,47 +70,46 @@ blocks = (
 print(markdown_to_html(blocks))
 ```
 
-Fenced code blocks preserve their language annotation in a `class` attribute on the
-`<code>` element, which is useful for client-side syntax highlighting libraries.
+A fenced code block's language goes in a `class` attribute on the `<code>` element
+(`language-python`), which is what client-side syntax highlighters look for.
 
 ## Smart Punctuation
 
-Straight quotes and ASCII dashes look fine in source code but feel out of place in
-typeset prose. The `smart` option converts them to their typographic equivalents.
+Straight quotes and ASCII dashes look fine in source code but out of place in typeset prose.
+`smart=True` converts them to their typographic forms:
 
 ```{python}
-prose = '"It\'s a beautiful day," she said -- "let\'s go outside..."'
+prose = '"It\'s a beautiful day," she said -- "let\'s go outside..." --- or not.'
 
 print(markdown_to_html(prose, smart=True))
 ```
 
-With `smart=True`, double quotes become curly quotes, single quotes become apostrophes,
-`--` becomes an en-dash, and `...` becomes an ellipsis character. This produces
-publication-quality output from plain ASCII input.
+Double quotes become curly quotes and single quotes become apostrophes (or curly single quotes),
+`--` becomes an en dash, `---` an em dash, and `...` an ellipsis.
 
 ## Handling Raw HTML
 
-By default, multimark strips raw HTML from the input for security. This is the safe
-choice when processing untrusted content (user comments, forum posts, uploaded files).
+By default, multimark leaves raw HTML out of the output and writes a comment in its place. That's
+the safe choice for content you didn't write, such as user comments, uploaded files, and LLM
+replies:
 
 ```{python}
-# Raw HTML is stripped by default
 print(markdown_to_html("<div class='custom'>Hello</div>"))
 ```
 
-When you control the input and need HTML passthrough, set `unsafe=True`.
+When you control the input and want its HTML kept, set `unsafe=True`:
 
 ```{python}
 print(markdown_to_html("<div class='custom'>Hello</div>", unsafe=True))
 ```
 
-The `unsafe` flag affects both block-level HTML (like `<div>`) and inline HTML (like
-`<span>`). It also allows potentially dangerous URL schemes like `javascript:` in links.
-Only enable this for content you fully trust.
+`unsafe=True` keeps both block-level HTML (like `<div>`) and inline HTML (like `<span>`). It also
+keeps links with dangerous URL schemes, like `javascript:`, so only use it for content you trust.
+[Security Considerations](08-security.qmd) has the details.
 
 ## What Comes Next
 
-This page covered the basics of HTML rendering with multimark. The following pages
-explore GFM extensions, the other output formats, and the options system in depth. Each
-builds on what you have seen here, using the same straightforward API pattern: pass
-text in, get rendered output back.
+Every other renderer works the same way as `markdown_to_html()`: Markdown in, a string out. The
+next pages cover the [GFM extensions](03-gfm-extensions.qmd) (tables, task lists, and more), the
+[other output formats](04-output-formats.qmd), and the [options](05-options-and-flags.qmd) that
+all the renderers take.
