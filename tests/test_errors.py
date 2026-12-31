@@ -70,32 +70,51 @@ def _ids(fn):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_none_input_raises(renderer):
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_none_input_raises(fn):
     """Passing None raises TypeError."""
-    with pytest.raises((TypeError, AttributeError)):
-        renderer(None)
+    with pytest.raises(TypeError, match="Expected str, got NoneType"):
+        fn(None)
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_bytes_input_raises(renderer):
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_bytes_input_raises(fn):
     """Passing bytes instead of str raises TypeError."""
-    with pytest.raises((TypeError, AttributeError)):
-        renderer(b"hello")
+    with pytest.raises(TypeError, match="Expected str, got bytes"):
+        fn(b"hello")
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_int_input_raises(renderer):
+@pytest.mark.parametrize("fn", [*ALL_RENDERERS, _batch_html, extract_tables], ids=_ids)
+def test_bytes_input_raises_when_partial(fn):
+    """The text is checked before it's healed, too."""
+    with pytest.raises(TypeError, match="Expected str, got bytes"):
+        fn(b"hello", partial=True)
+
+
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_int_input_raises(fn):
     """Passing an int raises TypeError."""
-    with pytest.raises((TypeError, AttributeError)):
-        renderer(42)
+    with pytest.raises(TypeError, match="Expected str, got int"):
+        fn(42)
 
 
-@pytest.mark.parametrize("renderer", ALL_RENDERERS, ids=_ids)
-def test_list_input_raises(renderer):
+@pytest.mark.parametrize("fn", EXTENSION_TAKERS, ids=_ids)
+def test_list_input_raises(fn):
     """Passing a list raises TypeError."""
-    with pytest.raises((TypeError, AttributeError)):
-        renderer(["hello"])
+    with pytest.raises(TypeError, match="Expected str, got list"):
+        fn(["hello"])
+
+
+def test_batch_non_str_text_raises():
+    """A text in the batch that isn't a str raises TypeError, as a single render does."""
+    with pytest.raises(TypeError, match="Expected str, got bytes"):
+        markdown_to_html_batch(["# One", b"# Two"])
+
+
+def test_batch_takes_an_iterator():
+    """The texts can be an iterator, which is read once."""
+    texts = (f"# {n}" for n in range(3))
+    assert markdown_to_html_batch(texts) == [f"<h1>{n}</h1>\n" for n in range(3)]
 
 
 # ---------------------------------------------------------------------------
