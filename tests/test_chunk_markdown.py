@@ -388,6 +388,10 @@ def _leaf_blocks(text):
     The end lines don't come from cmark where it gets them wrong.
     """
     lines = re.split(r"\r\n|\r|\n", text)
+    # (front matter isn't Markdown, so it's parsed as blank lines, as chunk_markdown() parses it)
+    if text.startswith("---\n"):
+        n_front = lines.index("---", 1) + 1
+        text = "\n" * n_front + text.split("\n", n_front)[n_front]
     doc = parse(text, extensions=EXTENSIONS, footnotes=True)
     code_ends = {
         block.start_line: block.end_line
