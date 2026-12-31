@@ -564,7 +564,7 @@ def formats(t: dict) -> str:
 
 # ── The race ─────────────────────────────────────────────────────────────────────────────────
 
-# Mean µs to render the 4,450-byte benchmark document to HTML (1,000 runs; user_guide/09-performance.qmd)
+# Mean µs to render the 4,450-byte benchmark document to HTML (1,000 runs; user_guide/10-performance.qmd)
 RACE = (
     ("multimark", "C", 98.6),
     ("cmarkgfm", "C", 114.3),
