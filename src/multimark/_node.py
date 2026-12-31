@@ -31,7 +31,108 @@ _TAGFILTER = ffi.new("cmark_llist *", {"next": ffi.NULL, "data": _get_extension(
 
 
 class NodeType(IntEnum):
-    """CommonMark/GFM AST node types."""
+    """The types of the nodes in a CommonMark/GFM tree, as `Node.type` gives them.
+
+    The table and strikethrough extensions add node types that `NodeType` doesn't name
+    (`table`, `table_header`, `table_row`, `table_cell`, and `strikethrough`), so the
+    `type` of their nodes is a plain `int`, but `Node.type_string` names every node. A
+    task list item is an `ITEM`, whose `type_string` is `"tasklist"`.
+
+    Attributes
+    ----------
+    NONE
+        The type of no node in a parsed tree.
+
+    DOCUMENT
+        The root of a parsed tree, which holds the document's blocks.
+
+    BLOCK_QUOTE
+        A block quote (lines that start with `>`).
+
+    LIST
+        A bullet or ordered list, whose children are its items (see `Node.list_type`).
+
+    ITEM
+        An item of a list.
+
+    CODE_BLOCK
+        A fenced or indented code block. Its code is its `literal`, and its info string
+        (`"python"`, say) is its `fence_info`.
+
+    HTML_BLOCK
+        A block of raw HTML, which is its `literal`.
+
+    CUSTOM_BLOCK
+        A block with output of its own, which a parse doesn't make.
+
+    PARAGRAPH
+        A paragraph.
+
+    HEADING
+        An ATX (`# Title`) or setext heading, whose level is its `heading_level`.
+
+    THEMATIC_BREAK
+        A thematic break (`---`), which is `<hr />` in HTML.
+
+    FOOTNOTE_DEFINITION
+        The text of a footnote (`[^note]: ...`), with `footnotes=True`. Its label is its
+        `literal`.
+
+    TEXT
+        Text, which is its `literal`.
+
+    SOFTBREAK
+        A line break within a paragraph, which is rendered as a newline (or as a space with
+        `Options.NOBREAKS`, or a hard line break with `hardbreaks=True`).
+
+    LINEBREAK
+        A hard line break (a backslash, or two or more spaces, at the end of a line).
+
+    CODE
+        Inline code (`` `code` ``), which is its `literal`.
+
+    HTML_INLINE
+        An inline HTML tag, which is its `literal`.
+
+    CUSTOM_INLINE
+        Inline content with output of its own, which a parse doesn't make.
+
+    EMPH
+        Emphasis (`*text*`).
+
+    STRONG
+        Strong emphasis (`**text**`).
+
+    LINK
+        A link, with its `url` and `title`, whose children are its text.
+
+    IMAGE
+        An image, with its `url` and `title`, whose children are its description.
+
+    FOOTNOTE_REFERENCE
+        A reference to a footnote (`[^note]`), with `footnotes=True`. Its `literal` is the
+        footnote's number.
+
+    MATH
+        TeX math (`$...$` or `$$...$$`), with the `"math"` extension. Its TeX is its `tex`,
+        and `math_display` says whether it's display math.
+
+    Examples
+    --------
+    Find the nodes of one type in a tree:
+
+    ```{python}
+    from multimark import parse, NodeType
+
+    doc = parse("See [Python](https://python.org) and [Rust](https://rust-lang.org).")
+
+    [
+        node.url
+        for event, node in doc.walk()
+        if event == "enter" and node.type == NodeType.LINK
+    ]
+    ```
+    """
 
     NONE = lib.CMARK_NODE_NONE
     # Block nodes
@@ -63,7 +164,19 @@ class NodeType(IntEnum):
 
 
 class ListType(IntEnum):
-    """List type for LIST nodes."""
+    """The type of a list, as `Node.list_type` gives it.
+
+    Attributes
+    ----------
+    NONE
+        No list: the `list_type` of a node that isn't a `LIST`.
+
+    BULLET
+        A bullet list, whose items start with `-`, `+`, or `*`.
+
+    ORDERED
+        An ordered list, whose items start with a number (`1.` or `1)`).
+    """
 
     NONE = lib.CMARK_NO_LIST
     BULLET = lib.CMARK_BULLET_LIST
@@ -71,7 +184,19 @@ class ListType(IntEnum):
 
 
 class DelimType(IntEnum):
-    """Delimiter type for ordered lists."""
+    """The delimiter after the numbers of an ordered list, as `Node.list_delim` gives it.
+
+    Attributes
+    ----------
+    NONE
+        No delimiter: the `list_delim` of a bullet list, or of a node that isn't a `LIST`.
+
+    PERIOD
+        A period, as in `1.`.
+
+    PAREN
+        A closing parenthesis, as in `1)`.
+    """
 
     NONE = lib.CMARK_NO_DELIM
     PERIOD = lib.CMARK_PERIOD_DELIM
@@ -81,10 +206,17 @@ class DelimType(IntEnum):
 class Node:
     """A node in the CommonMark/GFM abstract syntax tree.
 
-    Nodes are obtained by calling `parse()` or `Parser.finish()`. They should not be
-    instantiated directly.
+    Nodes come from `parse()` and `Parser.finish()`, which give the root of a tree, and
+    from `Node.new()`, which makes a node to put in one. Don't make a `Node` directly.
 
-    Provides tree traversal, node property access, and rendering methods.
+    A node has properties that say what it is (like `type`, `literal`, and `url`) and that
+    lead to the nodes around it (like `parent`, `first_child`, and `next`), methods that
+    change the tree (like `append_child()` and `unlink()`), and methods that render it, with
+    the nodes under it (like `render_html()` and `to_dict()`).
+
+    There's one `Node` for each node in a tree: getting the same node twice (as
+    `node.next.previous`, say) gives the same object, so `==` and `is` agree, and nodes can
+    be dict keys and be put in sets.
 
     A node is rendered with the options that its tree was parsed with, as in
     `markdown_to_html()` and the other renderers: those that change the output (like
@@ -92,6 +224,24 @@ class Node:
     `options` of a render method are added to them. A node that's unlinked keeps the
     options of its tree, one that's moved into another tree takes that tree's, and one from
     `Node.new()` has none.
+
+    Examples
+    --------
+    Walk a tree and change it, making every `http://` link an `https://` one, then render
+    it:
+
+    ```{python}
+    from multimark import parse, NodeType
+
+    doc = parse("Visit [example](http://example.com) for details.")
+
+    for event, node in doc.walk():
+        if event == "enter" and node.type == NodeType.LINK:
+            if node.url.startswith("http://"):
+                node.url = node.url.replace("http://", "https://", 1)
+
+    doc.render_html()
+    ```
     """
 
     # Identity map: pointer address → weak reference to Node wrapper.
@@ -129,20 +279,40 @@ class Node:
 
     @classmethod
     def new(cls, node_type: NodeType) -> Node:
-        """Create a new detached node of the given type.
+        """Make a node of the given type, which isn't in a tree.
 
-        The node is not part of any tree. Use mutation methods
-        (`append_child()`, `insert_before()`, etc.) to attach it.
+        Put it in one with `append_child()`, `prepend_child()`, `insert_before()`,
+        `insert_after()`, or `replace()`. Until then, it's the root of a tree of its own,
+        which can be rendered, and which has no options to render with (see `Node`).
 
         Parameters
         ----------
         node_type : NodeType
-            The type of node to create.
+            The type of node to make.
 
         Returns
         -------
         Node
-            A new detached node.
+            The new node, which has no parent and no children.
+
+        Examples
+        --------
+        Make a heading, with a text node in it, and put it at the top of a document:
+
+        ```{python}
+        from multimark import Node, NodeType, parse
+
+        doc = parse("Some content.")
+
+        heading = Node.new(NodeType.HEADING)
+        heading.heading_level = 2
+        text = Node.new(NodeType.TEXT)
+        text.literal = "Contents"
+        heading.append_child(text)
+        doc.prepend_child(heading)
+
+        doc.render_html()
+        ```
         """
         ptr = lib.cmark_node_new(int(node_type))
         if ptr == ffi.NULL:
@@ -240,7 +410,12 @@ class Node:
 
     @property
     def type_string(self) -> str:
-        """Human-readable node type name from cmark (e.g., `'heading'`)."""
+        """The name of the node's type, from cmark (`"heading"`, say).
+
+        Unlike `type`, it names the nodes of every extension (`"table"`, `"strikethrough"`,
+        and the rest), and tells a task list item (`"tasklist"`) from an ordinary one
+        (`"item"`).
+        """
         self._check_alive()
         ptr = lib.cmark_node_get_type_string(self._ptr)
         if ptr == ffi.NULL:
@@ -249,7 +424,7 @@ class Node:
 
     @property
     def parent(self) -> Node | None:
-        """The parent node, or `None` if this is the root."""
+        """The parent node, or `None` for the root of a tree."""
         self._check_alive()
         return Node._from_ptr(lib.cmark_node_parent(self._ptr), self._owner)
 
@@ -279,7 +454,12 @@ class Node:
 
     @property
     def children(self) -> Generator[Node, None, None]:
-        """Iterate over direct child nodes."""
+        """The node's children, as an iterator that goes from the first child to the last.
+
+        To change the children while going through them (by unlinking some, say), make a
+        list of them first, with `list(node.children)`: the iterator stops early if the
+        child that it's on is taken out.
+        """
         self._check_alive()
         child = lib.cmark_node_first_child(self._ptr)
         while child != ffi.NULL:
@@ -290,7 +470,16 @@ class Node:
 
     @property
     def literal(self) -> str | None:
-        """Text content for text, code, and HTML nodes. `None` if not applicable."""
+        """The text of a text, code, code block, or raw HTML node.
+
+        For a footnote definition, it's the footnote's label (`"note"` for `[^note]: ...`),
+        and for a footnote reference, the footnote's number (`"1"`, as the HTML shows it).
+        It's `None` for other node types: the text of a heading or a paragraph is in its
+        children, and the TeX of a math node is its `tex`.
+
+        It can be set to a `str` (other values raise `TypeError`). Setting it on a footnote
+        definition, or on a node that it's `None` for, raises `ValueError`.
+        """
         self._check_alive()
         ptr = lib.cmark_node_get_literal(self._ptr)
         if ptr == ffi.NULL:
@@ -308,7 +497,11 @@ class Node:
 
     @property
     def url(self) -> str | None:
-        """URL for link and image nodes. `None` if not applicable."""
+        """The URL of a link or image node, and `None` for other node types.
+
+        It can be set on a link or image, to a `str` (other values raise `TypeError`).
+        Setting it on another type of node raises `ValueError`.
+        """
         self._check_alive()
         ptr = lib.cmark_node_get_url(self._ptr)
         if ptr == ffi.NULL:
@@ -326,7 +519,12 @@ class Node:
 
     @property
     def title(self) -> str | None:
-        """Title for link and image nodes. `None` if not applicable."""
+        """The title of a link or image node, and `None` for other node types.
+
+        It's `"t"` for `[a](url "t")`, and `""` for a link or image without a title. It can
+        be set on a link or image, to a `str` (other values raise `TypeError`). Setting it
+        on another type of node raises `ValueError`.
+        """
         self._check_alive()
         ptr = lib.cmark_node_get_title(self._ptr)
         if ptr == ffi.NULL:
@@ -344,7 +542,12 @@ class Node:
 
     @property
     def heading_level(self) -> int:
-        """Heading level (1–6) for `HEADING` nodes; 0 otherwise."""
+        """The level (1 to 6) of a `HEADING` node, and `0` for other node types.
+
+        It can be set on a heading, to an `int` from 1 to 6 (other values raise `TypeError`,
+        and other numbers `ValueError`). Setting it on another type of node raises
+        `ValueError`.
+        """
         self._check_alive()
         return lib.cmark_node_get_heading_level(self._ptr)
 
@@ -357,7 +560,12 @@ class Node:
 
     @property
     def list_type(self) -> ListType:
-        """List type (`BULLET` or `ORDERED`) for `LIST` nodes."""
+        """The type of a `LIST` node, and `ListType.NONE` for other node types.
+
+        It's `ListType.BULLET` or `ListType.ORDERED`, and can be set on a list to either of
+        them. Setting it to `ListType.NONE`, or on another type of node, raises
+        `ValueError`.
+        """
         self._check_alive()
         return ListType(lib.cmark_node_get_list_type(self._ptr))
 
@@ -370,13 +578,22 @@ class Node:
 
     @property
     def list_delim(self) -> DelimType:
-        """Delimiter type for ordered `LIST` nodes."""
+        """The delimiter after the numbers of an ordered `LIST` node.
+
+        It's `DelimType.PERIOD` or `DelimType.PAREN`, and `DelimType.NONE` for a bullet list
+        and other node types.
+        """
         self._check_alive()
         return DelimType(lib.cmark_node_get_list_delim(self._ptr))
 
     @property
     def list_start(self) -> int:
-        """Starting number for ordered `LIST` nodes; 0 otherwise."""
+        """The number that an ordered `LIST` node starts at, and `0` for other node types.
+
+        It's `3` for a list that starts with `3.`, and `0` for a bullet list. It can be set
+        on a list, to an `int` of `0` or more (other values raise `TypeError`, and negative
+        numbers `ValueError`). Setting it on another type of node raises `ValueError`.
+        """
         self._check_alive()
         return lib.cmark_node_get_list_start(self._ptr)
 
@@ -389,7 +606,12 @@ class Node:
 
     @property
     def list_tight(self) -> bool:
-        """Whether a `LIST` node is tight (no blank lines between items)."""
+        """Whether a `LIST` node is tight, and `False` for other node types.
+
+        A list is tight when there are no blank lines between its items, and the items of a
+        tight list are rendered without `<p>` tags around their text. It can be set on a
+        list. Setting it on another type of node raises `ValueError`.
+        """
         self._check_alive()
         return bool(lib.cmark_node_get_list_tight(self._ptr))
 
@@ -402,7 +624,13 @@ class Node:
 
     @property
     def fence_info(self) -> str | None:
-        """Info string for fenced `CODE_BLOCK` nodes (e.g., `'python'`)."""
+        """The info string of a `CODE_BLOCK` node, and `None` for other node types.
+
+        The info string is the text after a code block's opening fence, whose first word is
+        the language of the code (`"python"`, say). It's `""` for an indented code block or
+        a fence without one. It can be set on a code block, to a `str` (other values raise
+        `TypeError`). Setting it on another type of node raises `ValueError`.
+        """
         self._check_alive()
         ptr = lib.cmark_node_get_fence_info(self._ptr)
         if ptr == ffi.NULL:
@@ -469,18 +697,33 @@ class Node:
     # -- Iterator / walk --
 
     def walk(self) -> Generator[tuple[str, Node], None, None]:
-        """Depth-first walk of the subtree rooted at this node.
+        """Go through this node and the nodes under it, depth first.
 
-        Yields `(event, node)` pairs where *event* is `"enter"` or `"exit"`.
-        Leaf nodes (`text`, `softbreak`, `linebreak`, `code`, `thematic_break`, `html`) only
-        produce an `"enter"` event.
+        A node that can hold other nodes, like a paragraph, gives an `"enter"` event before
+        its children and an `"exit"` event after them. A leaf node gives only an `"enter"`
+        event: these are the `text`, `softbreak`, `linebreak`, `code`, `html_inline`,
+        `code_block`, `html_block`, and `thematic_break` nodes.
+
+        To take nodes out of the tree or move them, collect them in a list, and change the
+        tree after the walk: a change in the middle of a walk can make it lose its place.
+
+        Yields
+        ------
+        tuple[str, Node]
+            An `(event, node)` pair for each step, where `event` is `"enter"` or `"exit"`.
 
         Examples
         --------
-        ```python
+        Print the level and text of each heading:
+
+        ```{python}
+        from multimark import parse, NodeType
+
+        doc = parse("# Intro\\n\\nSome text.\\n\\n## Usage\\n\\nMore text.\\n")
+
         for event, node in doc.walk():
             if event == "enter" and node.type == NodeType.HEADING:
-                print(f"Heading level {node.heading_level}")
+                print(f"Level {node.heading_level}: {node.first_child.literal}")
         ```
         """
         self._check_alive()
@@ -501,7 +744,11 @@ class Node:
     # -- Mutation --
 
     def unlink(self) -> None:
-        """Remove this node from its parent tree (a node with no parent is left as it is)."""
+        """Take this node, with the nodes under it, out of its tree.
+
+        The node becomes the root of a tree of its own, which can be rendered or put in a
+        tree again. A node with no parent is left as it is.
+        """
         self._check_alive()
         if lib.cmark_node_parent(self._ptr) == ffi.NULL:
             return
@@ -511,7 +758,23 @@ class Node:
         self._adopt(self._owner._split(self._ptr))
 
     def insert_before(self, sibling: Node) -> None:
-        """Insert *sibling* as the node immediately before this one."""
+        """Put a node in the tree just before this one, as its previous sibling.
+
+        A node that's in a tree (this one or another) is moved out of it, with the nodes
+        under it.
+
+        Parameters
+        ----------
+        sibling : Node
+            The node to put before this one.
+
+        Raises
+        ------
+        ValueError
+            If this node has no parent, if its parent can't hold `sibling` (a paragraph
+            can't hold another paragraph, say), or if `sibling` is this node or a node that
+            it's in.
+        """
         self._check_alive()
         self._check_movable(sibling)
         rc = lib.cmark_node_insert_before(self._ptr, sibling._ptr)
@@ -520,7 +783,23 @@ class Node:
         sibling._adopt(self._owner)
 
     def insert_after(self, sibling: Node) -> None:
-        """Insert *sibling* as the node immediately after this one."""
+        """Put a node in the tree just after this one, as its next sibling.
+
+        A node that's in a tree (this one or another) is moved out of it, with the nodes
+        under it.
+
+        Parameters
+        ----------
+        sibling : Node
+            The node to put after this one.
+
+        Raises
+        ------
+        ValueError
+            If this node has no parent, if its parent can't hold `sibling` (a paragraph
+            can't hold another paragraph, say), or if `sibling` is this node or a node that
+            it's in.
+        """
         self._check_alive()
         self._check_movable(sibling)
         rc = lib.cmark_node_insert_after(self._ptr, sibling._ptr)
@@ -529,7 +808,23 @@ class Node:
         sibling._adopt(self._owner)
 
     def append_child(self, child: Node) -> None:
-        """Append *child* as the last child of this node."""
+        """Put a node in this one, as its last child.
+
+        A node that's in a tree (this one or another) is moved out of it, with the nodes
+        under it.
+
+        Parameters
+        ----------
+        child : Node
+            The node to put in this one.
+
+        Raises
+        ------
+        ValueError
+            If this node can't hold `child` (a text node can't hold any node, and a
+            paragraph can't hold another paragraph, say), or if `child` is this node or a
+            node that it's in.
+        """
         self._check_alive()
         self._check_movable(child)
         rc = lib.cmark_node_append_child(self._ptr, child._ptr)
@@ -538,7 +833,23 @@ class Node:
         child._adopt(self._owner)
 
     def prepend_child(self, child: Node) -> None:
-        """Prepend *child* as the first child of this node."""
+        """Put a node in this one, as its first child.
+
+        A node that's in a tree (this one or another) is moved out of it, with the nodes
+        under it.
+
+        Parameters
+        ----------
+        child : Node
+            The node to put in this one.
+
+        Raises
+        ------
+        ValueError
+            If this node can't hold `child` (a text node can't hold any node, and a
+            paragraph can't hold another paragraph, say), or if `child` is this node or a
+            node that it's in.
+        """
         self._check_alive()
         self._check_movable(child)
         rc = lib.cmark_node_prepend_child(self._ptr, child._ptr)
@@ -547,7 +858,24 @@ class Node:
         child._adopt(self._owner)
 
     def replace(self, new_node: Node) -> None:
-        """Replace this node in the tree with *new_node*."""
+        """Put a node in the tree in this one's place, and take this one out.
+
+        This node, with the nodes under it, becomes the root of a tree of its own, as with
+        `unlink()`. A `new_node` that's in a tree (this one or another) is moved out of it,
+        with the nodes under it.
+
+        Parameters
+        ----------
+        new_node : Node
+            The node to put in this one's place.
+
+        Raises
+        ------
+        ValueError
+            If this node has no parent, if its parent can't hold `new_node` (a paragraph
+            can't hold another paragraph, say), or if `new_node` is this node or a node that
+            it's in.
+        """
         self._check_alive()
         self._check_movable(new_node)
         rc = lib.cmark_node_replace(self._ptr, new_node._ptr)
@@ -572,12 +900,41 @@ class Node:
         math_renderer: MathRenderer | None = None,
         options: int = 0,
     ) -> str:
-        """Render this subtree as HTML.
+        """Render this node, with the nodes under it, as HTML.
 
-        `math_renderer` is a function `math_renderer(tex, display)` that returns the HTML
-        for each math node, as in `markdown_to_html()`. The tree is left unchanged.
-        `options` is an `Options` bitmask, added to the options that the tree was parsed
-        with (see `Node`).
+        It's rendered with the options that its tree was parsed with (see `Node`), and the
+        `tagfilter` extension if the tree was parsed with it.
+
+        Parameters
+        ----------
+        sourcepos : bool
+            Include `data-sourcepos` attributes on block-level HTML elements, with their
+            line/column positions in the Markdown. By default, this is `False`.
+
+        unsafe : bool
+            Allow raw HTML and dangerous URLs (like `javascript:`) through to the output. By
+            default, this is `False`, which replaces raw HTML with
+            `<!-- raw HTML omitted -->` and blanks the dangerous URLs, unless the tree was
+            parsed with `unsafe=True`.
+
+        math_renderer : Callable[[str, bool], str] | None
+            A function that renders TeX math to HTML, called as
+            `math_renderer(tex, display)` for each math node, as in `markdown_to_html()`.
+            The tree is left unchanged. By default, this is `None`.
+
+        options : int
+            An integer bitmask of `Options` flags, added to the options that the tree was
+            parsed with. Defaults to `0`.
+
+        Returns
+        -------
+        str
+            The HTML.
+
+        Raises
+        ------
+        TypeError
+            If `math_renderer` returns something other than a `str`.
         """
         self._check_alive()
         opts = self._render_options(options)
@@ -589,10 +946,22 @@ class Node:
         return _render_html(self._ptr, opts, extensions, math_renderer)
 
     def render_xml(self, *, sourcepos: bool = False, options: int = 0) -> str:
-        """Render this subtree as XML.
+        """Render this node, with the nodes under it, as XML.
 
-        `options` is an `Options` bitmask, added to the options that the tree was parsed
-        with (see `Node`).
+        Parameters
+        ----------
+        sourcepos : bool
+            Include `sourcepos` attributes on the elements, with their line/column positions
+            in the Markdown. By default, this is `False`.
+
+        options : int
+            An integer bitmask of `Options` flags, added to the options that the tree was
+            parsed with (see `Node`). Defaults to `0`.
+
+        Returns
+        -------
+        str
+            The XML, in the CommonMark DTD.
         """
         self._check_alive()
         opts = self._render_options(options)
@@ -606,10 +975,22 @@ class Node:
         return result
 
     def render_latex(self, *, width: int = 0, options: int = 0) -> str:
-        """Render this subtree as LaTeX.
+        """Render this node, with the nodes under it, as LaTeX.
 
-        `options` is an `Options` bitmask, added to the options that the tree was parsed
-        with (see `Node`).
+        Parameters
+        ----------
+        width : int
+            The column at which to wrap output lines. Set to `0` (the default) to disable
+            line wrapping entirely.
+
+        options : int
+            An integer bitmask of `Options` flags, added to the options that the tree was
+            parsed with (see `Node`). Defaults to `0`.
+
+        Returns
+        -------
+        str
+            The LaTeX.
         """
         self._check_alive()
         result_ptr = lib.cmark_render_latex(self._ptr, self._render_options(options), width)
@@ -620,10 +1001,22 @@ class Node:
         return result
 
     def render_man(self, *, width: int = 0, options: int = 0) -> str:
-        """Render this subtree as a groff man page.
+        """Render this node, with the nodes under it, as a groff man page.
 
-        `options` is an `Options` bitmask, added to the options that the tree was parsed
-        with (see `Node`).
+        Parameters
+        ----------
+        width : int
+            The column at which to wrap output lines. Set to `0` (the default) to disable
+            line wrapping entirely.
+
+        options : int
+            An integer bitmask of `Options` flags, added to the options that the tree was
+            parsed with (see `Node`). Defaults to `0`.
+
+        Returns
+        -------
+        str
+            The man page, in groff.
         """
         self._check_alive()
         result_ptr = lib.cmark_render_man(self._ptr, self._render_options(options), width)
@@ -634,10 +1027,22 @@ class Node:
         return result
 
     def render_commonmark(self, *, width: int = 0, options: int = 0) -> str:
-        """Render this subtree as normalized CommonMark.
+        """Render this node, with the nodes under it, as normalized CommonMark.
 
-        `options` is an `Options` bitmask, added to the options that the tree was parsed
-        with (see `Node`).
+        Parameters
+        ----------
+        width : int
+            The column at which to wrap output lines. Set to `0` (the default) to disable
+            line wrapping entirely.
+
+        options : int
+            An integer bitmask of `Options` flags, added to the options that the tree was
+            parsed with (see `Node`). Defaults to `0`.
+
+        Returns
+        -------
+        str
+            The CommonMark.
         """
         self._check_alive()
         result_ptr = lib.cmark_render_commonmark(
@@ -650,13 +1055,27 @@ class Node:
         return result
 
     def render_plaintext(self, *, width: int = 0, options: int = 0) -> str:
-        """Render this subtree as plain text using `markdown_to_plaintext` rules.
+        """Render this node, with the nodes under it, as plain text.
 
-        `width` sets the approximate wrapping column; `0` disables automatic
-        wrapping. Output includes a trailing newline. Options that change the parse, such
-        as smart punctuation and extensions, must be set when creating the tree; `options`
-        is an `Options` bitmask, added to the options that the tree was parsed with (see
-        `Node`).
+        The text is written as `markdown_to_plaintext()` writes it. Options that change the
+        parse, such as smart punctuation and extensions, have to be given when the tree is
+        parsed.
+
+        Parameters
+        ----------
+        width : int
+            The column at which to wrap output lines, approximately. Set to `0` (the
+            default) to disable line wrapping entirely. It's ignored when the tree was
+            parsed with `hardbreaks=True`.
+
+        options : int
+            An integer bitmask of `Options` flags, added to the options that the tree was
+            parsed with (see `Node`). Defaults to `0`.
+
+        Returns
+        -------
+        str
+            The plain text, which ends with a newline.
         """
         self._check_alive()
         result_ptr = lib.cmark_render_plaintext(
@@ -681,14 +1100,33 @@ class Node:
         `unsafe=True` (here, or when the tree was parsed): `html` nodes are dropped, and a
         link or image with a `javascript:` URL (say) gets a `"url"` of `""`. A node with no
         mdast equivalent of its own (a custom node, or raw HTML that's left out) gives a
-        `root` that holds what's left. `options` is an `Options` bitmask, added to the
-        options that the tree was parsed with (see `Node`).
+        `root` that holds what's left.
+
+        Parameters
+        ----------
+        unsafe : bool
+            Keep raw HTML (as `html` nodes) and dangerous URLs (like `javascript:`). By
+            default, this is `False`, unless the tree was parsed with `unsafe=True`.
+
+        options : int
+            An integer bitmask of `Options` flags, added to the options that the tree was
+            parsed with (see `Node`). Defaults to `0`.
+
+        Returns
+        -------
+        dict
+            The mdast node, which is a `root` for a document.
 
         Examples
         --------
-        ```python
+        Get the mdast tree of a heading:
+
+        ```{python}
+        from multimark import parse
+
         doc = parse("# Hello, *world*!")
-        doc.to_dict()["children"][0]["depth"]  # 1
+
+        doc.first_child.to_dict()
         ```
         """
         self._check_alive()
@@ -744,37 +1182,67 @@ def parse(
 
     Parameters
     ----------
-    text
+    text : str
         The Markdown string to parse.
-    hardbreaks
-        Render soft breaks as hard breaks. Default `False`.
-    smart
-        Enable smart punctuation. Default `False`.
-    normalize
-        Has no effect (cmark-gfm always merges adjacent text nodes). Default `False`.
-    unsafe
-        Allow raw HTML passthrough. Default `False`.
-    footnotes
-        Enable footnote syntax. Default `False`.
-    extensions
-        Extensions to enable (e.g., `["table", "math"]`).
-    options
-        Raw `Options` bitmask.
+
+    hardbreaks : bool
+        Render soft line breaks (single newlines within a paragraph) as hard line breaks
+        when the tree is rendered. By default, this is `False`.
+
+    smart : bool
+        Convert straight quotes to curly quotes, `--` to en-dashes, `---` to em-dashes,
+        and `...` to ellipses. By default, this is `False`.
+
+    normalize : bool
+        Has no effect, and is kept for compatibility: cmark-gfm always merges adjacent
+        text nodes as it parses. By default, this is `False`.
+
+    unsafe : bool
+        Allow raw HTML and dangerous URLs (like `javascript:`) through when the tree is
+        rendered. By default, this is `False`.
+
+    footnotes : bool
+        Enable footnote syntax parsing. By default, this is `False`.
+
+    extensions : Sequence[str]
+        A sequence of extension names to enable. Valid names are `"table"`,
+        `"strikethrough"`, `"autolink"`, `"tagfilter"`, `"tasklist"`, and `"math"`.
+
+    options : int
+        An integer bitmask of `Options` flags (e.g., `Options.SMART | Options.UNSAFE`).
+        Merged via OR with any boolean keyword arguments set to `True`. Defaults to `0`.
 
     Returns
     -------
     Node
-        The root document node. Its `~Node.type()` is `NodeType.DOCUMENT`.
+        The root node of the tree, whose `Node.type` is `NodeType.DOCUMENT`.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, or if `extensions=` isn't a sequence of extension names (a
+        single string, say).
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
 
     Examples
     --------
-    ```python
+    Parse a document, and look at its headings:
+
+    ```{python}
     from multimark import parse, NodeType
 
-    doc = parse("# Hello\\n\\nWorld!\\n")
+    doc = parse("# Hello\\n\\nWorld!\\n\\n## Again\\n")
+
     for event, node in doc.walk():
         if event == "enter" and node.type == NodeType.HEADING:
             print(f"Found heading level {node.heading_level}")
+    ```
+
+    Render the tree, which gives the same HTML as `markdown_to_html()`:
+
+    ```{python}
+    doc.render_html()
     ```
     """
     if not isinstance(text, str):
