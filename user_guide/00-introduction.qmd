@@ -2,6 +2,10 @@
 title: "Introduction"
 guide-section: "Getting Started"
 tags: [Overview]
+include-in-header:
+  - text: |
+      <link rel="stylesheet" href="../assets/diagrams/diagrams.css">
+      <script src="../assets/diagrams/diagrams.js" defer></script>
 ---
 
 multimark parses Markdown with [cmark-gfm](https://github.com/github/cmark-gfm), GitHub's fork of
@@ -68,15 +72,18 @@ extensions and options you give it. With `partial=True`, the text is first heale
 the markup left open at the end of a reply that's still streaming in. Then the renderers write the
 tree in their formats, and the other functions take what they need from it:
 
-```{mermaid}
-flowchart TD
-    md["Markdown"] --> parse["cmark-gfm parse<br/>(extensions, options)"]
-    md -.->|"partial=True"| heal["heal()"]
-    heal -.-> parse
-    parse --> tree["The tree<br/>(parse() gives it as Nodes)"]
-    tree --> render["markdown_to_html()<br/>markdown_to_latex()<br/>markdown_to_man()<br/>markdown_to_xml()<br/>markdown_to_commonmark()<br/>markdown_to_plaintext()"]
-    tree --> json["markdown_to_json()"]
-    tree --> extract["extract_code()<br/>extract_tables()<br/>chunk_markdown()"]
+```{python}
+#| echo: false
+from _diagrams import pipeline
+
+pipeline(
+    alt="Markdown goes to cmark-gfm, which parses it with the extensions and options (and with "
+    "partial=True, it goes through heal() first). That gives the tree, which parse() returns as "
+    "Nodes. From the tree, markdown_to_html(), markdown_to_latex(), markdown_to_man(), "
+    "markdown_to_xml(), markdown_to_commonmark(), and markdown_to_plaintext() render it, "
+    "markdown_to_json() writes it as JSON, and extract_code(), extract_tables(), and "
+    "chunk_markdown() take what they need from it."
+)
 ```
 
 ## Finding Your Way Around
