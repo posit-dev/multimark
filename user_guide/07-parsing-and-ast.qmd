@@ -1,0 +1,301 @@
+---
+title: "Parsing and AST"
+guide-section: "Core Concepts"
+tags: [Tutorial]
+---
+
+The renderers parse Markdown into a tree and then write the tree out. With `parse()`, you get the
+tree itself: the abstract syntax tree (AST) that cmark-gfm builds. You can read it, change it, and
+render all of it or any part of it in any of the formats.
+
+## Parsing to an AST
+
+The `parse()` function takes a Markdown string and returns the root `Node` of the
+parsed tree.
+
+```{python}
+from multimark import parse, NodeType
+
+doc = parse("# Hello\n\nA paragraph with **bold** text.\n")
+doc
+```
+
+The root node is always a `DOCUMENT`. Its children are the top-level block elements.
+
+```{python}
+for child in doc.children:
+    print(child)
+```
+
+The blocks hold the inline content. A heading or paragraph holds its text, and the `**bold**`
+is a `strong` node with a text node inside it. Here's the whole tree, with each node numbered in
+the order that `walk()` comes to it:
+
+```{mermaid}
+flowchart TD
+    doc["1 · document"] --> heading["2 · heading (level 1)"]
+    doc --> paragraph["4 · paragraph"]
+    heading --> hello["3 · text: 'Hello'"]
+    paragraph --> text1["5 · text: 'A paragraph with '"]
+    paragraph --> strong["6 · strong"]
+    paragraph --> text3["8 · text: ' text.'"]
+    strong --> text2["7 · text: 'bold'"]
+```
+
+## Walking the Tree
+
+The `walk()` method goes through the tree depth first, yielding an `(event, node)` pair for each
+step. A node that can hold other nodes, like a paragraph, gives an `"enter"` event before its
+children and an `"exit"` event after them. A leaf node, like a text node, gives only `"enter"`:
+
+```{python}
+for event, node in doc.walk():
+    print(f"{event:<5}  {node.type_string:<9}  {node.literal or ''}")
+```
+
+Most uses look only at the `"enter"` events, so each node is seen once. For example, this collects
+the links in a document:
+
+```{python}
+md = "See [Python](https://python.org) and [Rust](https://rust-lang.org).\n"
+doc = parse(md)
+
+links = [
+    (node.url, node.first_child.literal)
+    for event, node in doc.walk()
+    if event == "enter" and node.type == NodeType.LINK
+]
+links
+```
+
+The `"exit"` events matter when you need to know where a node ends, as when you're keeping track
+of how deep in a list you are.
+
+## Node Properties
+
+Each node type has the properties that apply to it. Headings have a `heading_level`, links have
+`url` and `title`, code blocks have `fence_info`, and text nodes have `literal`.
+
+```{python}
+doc = parse("## Installation\n\nRun `pip install multimark`.\n")
+
+for event, node in doc.walk():
+    if event == "enter" and node.type == NodeType.HEADING:
+        print(f"Level {node.heading_level}: ", end="")
+        print(node.first_child.literal)
+```
+
+Every node also has its position in the source:
+
+```{python}
+doc = parse("First paragraph.\n\nSecond paragraph.\n")
+
+for child in doc.children:
+    print(f"Lines {child.start_line}–{child.end_line}: {child.type_string}")
+```
+
+## Changing the Tree
+
+You can change a node's properties, add nodes, and remove them, and then render the tree as it
+is. Here, every `http://` link becomes an `https://` one:
+
+```{python}
+from multimark import Node
+
+doc = parse("Visit [example](http://example.com) for details.\n")
+
+for event, node in doc.walk():
+    if event == "enter" and node.type == NodeType.LINK and node.url.startswith("http://"):
+        node.url = node.url.replace("http://", "https://", 1)
+
+print(doc.render_html())
+```
+
+`Node.new()` makes a node, which you can put in the tree with `append_child()`, `prepend_child()`,
+`insert_before()`, or `insert_after()`:
+
+```{python}
+doc = parse("Some content.\n")
+
+heading = Node.new(NodeType.HEADING)
+heading.heading_level = 2
+text = Node.new(NodeType.TEXT)
+text.literal = "Table of Contents"
+heading.append_child(text)
+doc.prepend_child(heading)
+
+print(doc.render_html())
+```
+
+`unlink()` takes a node (and everything in it) out of the tree. Collect the nodes in a list first
+and unlink them after the walk, since taking a node out in the middle of a walk can make the walk
+lose its place. This drops every image:
+
+```{python}
+doc = parse("A chart: ![a chart](https://example.com/c.png)\n\nMore text.\n")
+
+images = [node for event, node in doc.walk() if event == "enter" and node.type == NodeType.IMAGE]
+for image in images:
+    image.unlink()
+
+print(doc.render_html())
+```
+
+And `replace()` puts a new node where an old one was. This turns each image into a link to it,
+with the image's description as the link's text:
+
+```{python}
+doc = parse("A chart: ![a chart](https://example.com/c.png)\n\nMore text.\n")
+
+images = [node for event, node in doc.walk() if event == "enter" and node.type == NodeType.IMAGE]
+for image in images:
+    link = Node.new(NodeType.LINK)
+    link.url = image.url
+    link.append_child(image.first_child)  # the description's text node moves to the link
+    image.replace(link)
+
+print(doc.render_html())
+```
+
+## Rendering Subtrees
+
+Any node can render itself independently, which is useful for extracting fragments.
+
+```{python}
+doc = parse("# Title\n\nFirst paragraph.\n\nSecond paragraph.\n")
+
+second_para = list(doc.children)[2]
+print(second_para.render_html())
+```
+
+All six output formats are available: `render_html()`, `render_xml()`, `render_latex()`,
+`render_man()`, `render_commonmark()`, and `render_plaintext()`.
+
+```{python}
+print(second_para.render_plaintext())
+```
+
+And `to_dict()` gives a node's tree as dicts and lists, in the mdast format of remark, ready for
+`json.dumps()` (see [JSON and mdast](15-json-ast.qmd)):
+
+```{python}
+second_para.to_dict()
+```
+
+A node is rendered with the options that its tree was parsed with, so
+`parse(text, unsafe=True).render_html()` gives the same HTML as
+`markdown_to_html(text, unsafe=True)`. Each render method's `options` adds more:
+
+```{python}
+from multimark import Options
+
+doc = parse("Some <b>raw HTML</b>\nover two lines.\n", unsafe=True)
+print(doc.render_html())
+print(doc.render_html(options=Options.HARDBREAKS))
+```
+
+## Feeding Text in Pieces
+
+When the text comes in pieces, such as lines read from a file, the `Parser` class takes them one
+at a time with `feed()`, so you don't have to join them first. The pieces can split the text
+anywhere, even in the middle of a line:
+
+```{python}
+from multimark import Parser
+
+with Parser(smart=True) as p:
+    p.feed("# Chapter 1\n\n")
+    p.feed("Some text with \"quotes\" and ")
+    p.feed("-- dashes.\n")
+    print(p.render_html())
+    print(p.render_plaintext(width=72))
+```
+
+Rendering finishes the parse, so `feed()` can't be called after a render (it raises a
+`ValueError`). This means a `Parser` can't show a document while it's still arriving, as an LLM's
+reply is shown while it streams. For that, render the text received so far each time with
+`partial=True`, as in [Streaming LLM Output](12-streaming.qmd).
+
+The `finish()` method ends the parse and returns the root `Node`. The `Node` can still be used
+once the parser is closed:
+
+```{python}
+with Parser(extensions=["table"]) as p:
+    p.feed("| A | B |\n|---|---|\n| 1 | 2 |\n")
+    doc = p.finish()
+
+print(doc.render_html())
+```
+
+## GFM Extensions with the AST
+
+Extensions like tables, strikethrough, and task lists produce their own node types in
+the tree. These work with both `parse()` and `Parser`. `NodeType` doesn't name the types
+that tables and strikethrough add, so the `type` of their nodes is a plain `int`, but
+`type_string` names every node:
+
+```{python}
+doc = parse(
+    "- [x] Done\n- [ ] Pending\n",
+    extensions=["tasklist"],
+)
+
+for event, node in doc.walk():
+    if event == "enter":
+        print(f"{node.type_string}: {node.literal or ''}")
+```
+
+Each task-list item is an `ITEM` node whose `type_string` is `tasklist`, so check `type_string`
+to tell a task from an ordinary item. Whether a task is checked isn't a property of the node, but
+`to_dict()` has it, as the item's `"checked"` key.
+
+## Common Patterns
+
+### Extract all headings for a table of contents
+
+```{python}
+doc = parse("# Intro\n\n## Using `parse()`\n\n### Details\n\n## Usage\n")
+
+toc = [
+    (node.heading_level, node.render_plaintext().strip())
+    for event, node in doc.walk()
+    if event == "enter" and node.type == NodeType.HEADING
+]
+toc
+```
+
+`render_plaintext()` gives all of a heading's text, without its formatting. The heading's
+`first_child` would give only the first piece of it, so for ``## Using `parse()` ``, just
+`"Using "`.
+
+### Strip all formatting and extract plain text
+
+```{python}
+doc = parse("Hello **world**, visit [here](https://x.com).\n")
+
+texts = [
+    node.literal
+    for event, node in doc.walk()
+    if event == "enter" and node.type == NodeType.TEXT
+]
+"".join(texts)
+```
+
+For comparison, render the same tree directly:
+
+```{python}
+doc.render_plaintext()
+```
+
+Joining the `TEXT` nodes gives only the text in them, so inline code, line breaks, and the breaks
+between paragraphs are lost. The renderer keeps those, and keeps list markers too. Some GFM
+markers remain, and raw HTML blocks are omitted including their text. See
+[Plain Text](04-output-formats.qmd#plain-text) for the full behavior.
+
+## Building on the Tree
+
+The rest of multimark builds on this tree. `to_dict()` and `markdown_to_json()` give it as data
+for other tools ([JSON and mdast](15-json-ast.qmd)), and `extract_code()`, `extract_tables()`,
+and `chunk_markdown()` parse a document to find its code blocks, its tables, and the places to
+cut it ([Extracting Code Blocks](13-extracting-code.qmd),
+[Extracting Tables](16-extracting-tables.qmd), and [Chunking for RAG](14-chunking.qmd)).
