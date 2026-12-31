@@ -105,6 +105,14 @@ def extract_code(
     list[CodeBlock]
         The code blocks, in the order they appear in the text.
 
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `lang` isn't a `str` or a sequence of them, or if
+        `extensions=` isn't a sequence of extension names (a single string, say).
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
+
     Examples
     --------
     Get the code out of an LLM's reply:
