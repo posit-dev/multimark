@@ -96,6 +96,11 @@ class Table:
 
         A cell with a comma, a quote, or a line break in it is quoted, and the lines end in
         `\\n`.
+
+        Returns
+        -------
+        str
+            The CSV, with a line for the header and one for each row.
         """
         return self._csv()
 
@@ -128,6 +133,11 @@ class Table:
         -------
         polars.DataFrame
             The table's data.
+
+        Raises
+        ------
+        ImportError
+            If polars isn't installed.
         """
         try:
             import polars
@@ -154,6 +164,11 @@ class Table:
         -------
         pandas.DataFrame
             The table's data.
+
+        Raises
+        ------
+        ImportError
+            If pandas isn't installed.
         """
         try:
             import pandas
@@ -203,6 +218,11 @@ class Table:
         -------
         great_tables.GT
             The table, ready for more of GT's methods.
+
+        Raises
+        ------
+        ImportError
+            If great_tables isn't installed, or if neither polars nor pandas is.
         """
         try:
             from great_tables import GT, html, loc, style
@@ -381,6 +401,14 @@ def extract_tables(
     -------
     list[Table]
         The tables, in the order they appear in the text.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, or if `extensions=` isn't a sequence of extension names (a
+        single string, say).
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
 
     Examples
     --------
