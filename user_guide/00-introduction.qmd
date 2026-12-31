@@ -4,36 +4,32 @@ guide-section: "Getting Started"
 tags: [Overview]
 ---
 
-This page gives you a high-level understanding of what multimark does, why it exists, and what you can accomplish with it.
+multimark parses Markdown with [cmark-gfm](https://github.com/github/cmark-gfm), GitHub's fork of
+the CommonMark reference parser, and renders it as HTML, LaTeX, groff man pages, XML, normalized
+CommonMark, or plain text. It can also give you the parsed document, as a tree of Python objects or
+as JSON, and it has tools for the Markdown that goes into and comes out of LLM applications.
 
-## What Is Multimark?
+## What multimark Is
 
-Multimark is a Python package that provides bindings to
-[cmark-gfm](https://github.com/github/cmark-gfm), GitHub's fork of the CommonMark
-reference parser. It gives you fast, spec-compliant Markdown parsing and rendering in
-six output formats: HTML, LaTeX, groff man pages, XML, normalized CommonMark, and plain text.
+multimark is a set of Python bindings to cmark-gfm, made with CFFI. The C library is vendored, and
+PyPI has pre-built wheels for Linux, macOS, Windows, and Pyodide, so `pip install multimark` needs
+no compiler and no system libraries. The parser is the one that renders Markdown on GitHub, and
+since cmark is the reference implementation of the [CommonMark spec](https://spec.commonmark.org),
+its output is what the spec says it should be.
 
-The C library is vendored and compiled at install time via CFFI, so there are no system
-dependencies to manage. You get a single `pip install` and immediate access to the same
-Markdown engine that powers GitHub.
+## Why Use multimark?
 
-## Why Use Multimark?
+Most Python Markdown libraries are written in pure Python. multimark parses and renders in C, which
+makes it 20 to 40 times faster than the pure-Python parsers ([Performance](10-performance.qmd) has
+the numbers).
 
-Most Python Markdown libraries are written in pure Python, which means they trade
-performance for portability. Multimark takes a different approach: it wraps a
-battle-tested C library that processes millions of documents daily on GitHub. This gives
-you parsing speeds that are orders of magnitude faster than pure-Python alternatives,
-with guaranteed spec compliance.
-
-Beyond speed, multimark supports the full set of GitHub Flavored Markdown (GFM)
-extensions: tables, strikethrough, autolinks, tag filtering, and task lists. These are
-the same extensions that GitHub uses when rendering README files, issues, and pull
-requests.
+multimark has the GitHub Flavored Markdown (GFM) extensions: tables, strikethrough, autolinks, tag
+filtering, and task lists. These, with footnotes, are what GitHub uses to render READMEs, issues,
+and pull requests. multimark adds TeX math, written between dollar signs.
 
 ## Output Formats at a Glance
 
-Multimark renders parsed Markdown into six distinct formats, each suited to different
-use cases.
+multimark renders Markdown in six formats, and gives its syntax tree as JSON:
 
 ::: {.details .open summary="Available formats" icon="file-output"}
 
@@ -43,17 +39,18 @@ use cases.
 | LaTeX | `markdown_to_latex()` | Academic papers, PDF generation |
 | Man page | `markdown_to_man()` | Unix manual pages |
 | XML | `markdown_to_xml()` | AST inspection, toolchain integration |
-| CommonMark | `markdown_to_commonmark()` | Normalization, round-trip formatting |
+| CommonMark | `markdown_to_commonmark()` | Normalization, comparing documents |
 | Plain text | `markdown_to_plaintext()` | Readable text without most Markdown formatting |
+| JSON | `markdown_to_json()` | The syntax tree, for JavaScript front ends and other tools |
 
 :::
 
-All renderers share the same parser and accept the same set of options, so switching
-between output formats requires changing only the function name.
+The renderers share the parser and most of their options, so switching formats is usually a
+matter of changing the function name. [Output Formats](04-output-formats.qmd) shows each one.
 
 ## A Quick Taste
 
-Here is the simplest possible use of multimark: converting a Markdown string to HTML.
+The simplest use of multimark converts a string of Markdown to HTML:
 
 ```{python}
 from multimark import markdown_to_html
@@ -61,12 +58,40 @@ from multimark import markdown_to_html
 markdown_to_html("Hello, **world**!")
 ```
 
-The function returns the rendered output as a Python string. Every renderer works this
-way: pass in Markdown text, get back the rendered result.
+The function returns the rendered output as a Python string. Every renderer works this way: pass
+in Markdown text, get back the rendered result.
 
-## Next Steps
+## How the Pieces Fit
 
-The pages that follow will walk you through installation, a more thorough quickstart,
-and then progressively deeper topics. If you prefer to jump straight to the API
-reference, each function is fully documented with executable examples in the
-[Reference](../reference/index.qmd) section.
+Everything in multimark starts the same way. cmark-gfm parses the text into a tree, with the
+extensions and options you give it. With `partial=True`, the text is first healed, which closes
+the markup left open at the end of a reply that's still streaming in. Then the renderers write the
+tree in their formats, and the other functions take what they need from it:
+
+```{mermaid}
+flowchart TD
+    md["Markdown"] --> parse["cmark-gfm parse<br/>(extensions, options)"]
+    md -.->|"partial=True"| heal["heal()"]
+    heal -.-> parse
+    parse --> tree["The tree<br/>(parse() gives it as Nodes)"]
+    tree --> render["markdown_to_html()<br/>markdown_to_latex()<br/>markdown_to_man()<br/>markdown_to_xml()<br/>markdown_to_commonmark()<br/>markdown_to_plaintext()"]
+    tree --> json["markdown_to_json()"]
+    tree --> extract["extract_code()<br/>extract_tables()<br/>chunk_markdown()"]
+```
+
+## Finding Your Way Around
+
+The guide is in four parts:
+
+- **Getting Started**: [Installation](01-installation.qmd) and a [Quick Start](02-quick-start.qmd).
+- **Core Concepts**: the [GFM extensions](03-gfm-extensions.qmd), the
+  [output formats](04-output-formats.qmd), the [options](05-options-and-flags.qmd), the
+  [command-line tool](06-cli.qmd), and [the parsed tree](07-parsing-and-ast.qmd).
+- **Advanced Usage**: [security](08-security.qmd), [recipes](09-recipes.qmd), and
+  [performance](10-performance.qmd).
+- **LLM Apps**: [Markdown in LLM Apps](11-llm-apps.qmd) gives an overview, and the pages after it
+  cover [streaming replies](12-streaming.qmd), [extracting code](13-extracting-code.qmd),
+  [chunking for RAG](14-chunking.qmd), [JSON](15-json-ast.qmd), and
+  [extracting tables](16-extracting-tables.qmd).
+
+Each function also has a page in the [Reference](../reference/index.qmd), with examples.
