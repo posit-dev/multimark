@@ -4,13 +4,13 @@ guide-section: "Core Concepts"
 tags: [Configuration, Options]
 ---
 
-This page explains how to control parsing and rendering behavior through keyword arguments, the `Options` bitmask, or a combination of both.
+How a renderer parses and writes Markdown is set with keyword arguments, an `Options` bitmask,
+or both.
 
 ## Two Ways to Configure
 
-Every renderer accepts configuration through two complementary mechanisms: boolean
-keyword arguments and an `Options` bitmask. You can use either one or both together.
-They are merged with a bitwise OR, so there is no conflict between them.
+Every renderer takes boolean keyword arguments and an `Options` bitmask. You can use either one,
+or both together: they're merged with a bitwise OR, so they don't conflict.
 
 The keyword arguments cover the most commonly used flags:
 
@@ -31,9 +31,8 @@ from multimark import markdown_to_html, Options
 markdown_to_html("'Hello' -- world...", options=Options.SMART)
 ```
 
-Both calls produce the same result. The keyword style is more readable for one or two
-flags; the bitmask style is more concise when combining many flags into a reusable
-configuration.
+Both calls give the same result. The keywords read better for one or two flags, and the
+bitmask is shorter when you combine many flags into a configuration to reuse.
 
 ## Available Keyword Arguments
 
@@ -43,23 +42,54 @@ Every renderer accepts these boolean keywords (all default to `False`):
 |---------|--------|
 | `hardbreaks` | Render soft line breaks as `<br />` (HTML) or equivalent |
 | `smart` | Convert ASCII quotes and dashes to typographic characters |
-| `normalize` | None, kept for compatibility (cmark-gfm always merges adjacent text nodes) |
+| `normalize` | No effect, kept for compatibility (cmark-gfm always merges adjacent text nodes) |
 | `unsafe` | Allow raw HTML and dangerous URLs to pass through |
-| `footnotes` | Enable footnote syntax (`[^label]`) |
-| `partial` | Close what a partial document leaves open, for streaming (see [Streaming LLM Output](11-streaming.qmd)) |
+| `footnotes` | Enable footnote syntax (`[^label]`, see [Footnotes](03-gfm-extensions.qmd#footnotes)) |
+| `partial` | Close what a partial document leaves open, for streaming (see [Streaming LLM Output](12-streaming.qmd)) |
 
-Additionally, `markdown_to_html` and `markdown_to_xml` accept `sourcepos` (include
-source position data in the output), while `markdown_to_latex`, `markdown_to_man`,
-`markdown_to_commonmark`, and `markdown_to_plaintext` accept `width` (line wrapping
-column, where `0` means no wrapping).
+They also all take `extensions=`, the names of the [extensions](03-gfm-extensions.qmd) to turn
+on, and `options=`, an [`Options` bitmask](#the-options-enum).
 
 For plaintext output, `unsafe` has no effect: raw HTML is always omitted, including
 the contents of raw HTML blocks. `hardbreaks=True` disables width-based wrapping.
 
+## Which Function Takes What
+
+The other arguments are for some functions only:
+
+| Function | `sourcepos` | `width` | `math_renderer` | `url_filter` | `indent` | `workers` |
+|----------|:-----------:|:-------:|:---------------:|:------------:|:--------:|:---------:|
+| `markdown_to_html()` | ✓ | | ✓ | ✓ | | |
+| `markdown_to_xml()` | ✓ | | | ✓ | | |
+| `markdown_to_latex()` | | ✓ | | ✓ | | |
+| `markdown_to_man()` | | ✓ | | ✓ | | |
+| `markdown_to_commonmark()` | | ✓ | | ✓ | | |
+| `markdown_to_plaintext()` | | ✓ | | ✓ | | |
+| `markdown_to_json()` | | | | ✓ | ✓ | |
+| `markdown_to_html_batch()` | ✓ | | | | | ✓ |
+
+- `sourcepos=True` adds the line and column range of each block in the Markdown source, as a
+  `data-sourcepos` attribute in HTML and a `sourcepos` attribute in XML.
+- `width=` is the column to wrap lines at, where `0` (the default) means no wrapping.
+- `math_renderer=` is a function that typesets TeX math (see
+  [Rendering Math Yourself](03-gfm-extensions.qmd#rendering-math-yourself)).
+- `url_filter=` is a function that checks or rewrites the URL of each link and image (see
+  [Controlling Where Links and Images Point](08-security.qmd#controlling-where-links-and-images-point)).
+- `indent=` is the indentation of the JSON, or `None` (the default) for JSON on one line (see
+  [JSON and mdast](15-json-ast.qmd)).
+- `workers=` is the number of threads that render the documents (see
+  [Performance](10-performance.qmd#rendering-many-documents)).
+
+A `Parser` takes the parsing arguments when it's made: the boolean keywords except `partial`,
+along with `extensions=` and `options=`. Its `render_*()` methods take the arguments for their
+format: `sourcepos=` and `math_renderer=` for HTML, `sourcepos=` for XML, and `width=` for the
+rest. A `Node`'s `render_*()` methods take those and `options=`, and its `render_html()` takes
+`unsafe=` too.
+
 ## The Options Enum
 
-The `Options` class is an `IntFlag` enumeration. Each member corresponds to a cmark-gfm
-option bit. Because it is an `IntFlag`, members can be combined with the `|` operator.
+The `Options` class is an `IntFlag` enumeration. Each member is a cmark-gfm option bit, and
+since it's an `IntFlag`, members can be combined with the `|` operator:
 
 ```{python}
 from multimark import Options
@@ -72,8 +102,7 @@ print(f"Individual flags: {opts!r}")
 
 ### All Available Flags
 
-The full set of flags includes several GFM-specific options that have no keyword
-argument equivalent.
+Several of the flags, most of them GFM-specific, have no keyword argument:
 
 ::: {.details summary="Complete Options reference" icon="list"}
 
@@ -82,23 +111,25 @@ argument equivalent.
 | `DEFAULT` | (none needed) | No flags set (value `0`) |
 | `SOURCEPOS` | `sourcepos=True` | Include source position attributes |
 | `HARDBREAKS` | `hardbreaks=True` | Render soft breaks as hard breaks |
+| `SAFE` | (none) | No effect, since leaving out raw HTML is the default (see [below](#safe-and-unsafe)) |
 | `UNSAFE` | `unsafe=True` | Allow raw HTML passthrough |
 | `NOBREAKS` | (none) | Render soft breaks as spaces |
-| `NORMALIZE` | `normalize=True` | None (cmark-gfm always merges adjacent text nodes) |
-| `VALIDATE_UTF8` | (none) | Replace invalid UTF-8 sequences |
+| `NORMALIZE` | `normalize=True` | No effect (cmark-gfm always merges adjacent text nodes) |
+| `VALIDATE_UTF8` | (none) | Replace invalid UTF-8 sequences (no effect from Python, where a `str` always encodes to valid UTF-8) |
 | `SMART` | `smart=True` | Typographic quote/dash conversion |
 | `GITHUB_PRE_LANG` | (none) | Use `lang` attribute on `<pre>` instead of `class` on `<code>` |
 | `LIBERAL_HTML_TAG` | (none) | Be more permissive with HTML tag parsing |
 | `FOOTNOTES` | `footnotes=True` | Enable footnote syntax |
 | `STRIKETHROUGH_DOUBLE_TILDE` | (none) | Require `~~` for strikethrough (not `~`) |
-| `FULL_INFO_STRING` | (none) | Include full info string in code block attributes |
+| `TABLE_PREFER_STYLE_ATTRIBUTES` | (none) | Write table alignment as `style="text-align: ..."` rather than `align` |
+| `FULL_INFO_STRING` | (none) | Write the rest of a code block's info string, after the language, as a `data-meta` attribute |
 
 :::
 
 ## Combining Keywords and Bitmask
 
-When you pass both keyword arguments and an `options` bitmask, they are merged together.
-This lets you use keywords for common flags and the bitmask for GFM-specific ones.
+When you pass both keyword arguments and an `options` bitmask, they're merged. So you can use
+keywords for the common flags and the bitmask for the GFM-specific ones:
 
 ```{python}
 from multimark import markdown_to_html, Options
@@ -113,53 +144,51 @@ print(markdown_to_html(
 ))
 ```
 
-Notice how the code block uses `<pre lang="python">` instead of the default
-`<code class="language-python">`. The `GITHUB_PRE_LANG` flag changed the attribute
-style, while `smart=True` handled the punctuation.
+The code block has `<pre lang="python">` instead of the default `<code class="language-python">`.
+The `GITHUB_PRE_LANG` flag changed where the language goes, while `smart=True` handled the
+punctuation.
 
 ## Reusable Configurations
 
 For applications that render many documents with the same settings, define your options
-once and reuse them.
+once and reuse them:
 
 ```{python}
 from multimark import markdown_to_html, Options
 
-# A configuration for rendering user-generated content safely
-SAFE_GFM = Options.SMART | Options.VALIDATE_UTF8 | Options.STRIKETHROUGH_DOUBLE_TILDE
+# A configuration for rendering user comments
+COMMENT_OPTIONS = Options.SMART | Options.STRIKETHROUGH_DOUBLE_TILDE
 
 def render_comment(text: str) -> str:
-    """Render a user comment with safe defaults."""
+    """Render a user comment."""
     return markdown_to_html(
         text,
         extensions=["table", "strikethrough", "autolink", "tasklist"],
-        options=SAFE_GFM,
+        options=COMMENT_OPTIONS,
     )
 
 render_comment("'Hello' -- check out https://example.com")
 ```
 
-This pattern keeps rendering configuration centralized and easy to audit. If you later
-need to adjust the options, you change one definition rather than updating every call
-site.
+This keeps the configuration in one place, where it's easy to check. To change the options
+later, you change one definition rather than every call.
 
-## The SAFE vs. UNSAFE Distinction
+## SAFE and UNSAFE
 
-The `SAFE` and `UNSAFE` flags are complementary. `SAFE` is the legacy name for the
-default behavior (strip raw HTML). `UNSAFE` explicitly opts in to allowing raw HTML.
+`Options.UNSAFE` (or `unsafe=True`) is the flag that lets raw HTML and dangerous URLs through.
+`Options.SAFE` is left over from older versions of cmark, where leaving them out had to be turned
+on. Now that it's the default, `SAFE` has no effect:
 
 ```{python}
-from multimark import markdown_to_html
+from multimark import markdown_to_html, Options
 
 raw_html = "<marquee>Dangerous!</marquee>"
 
-# Default: raw HTML is stripped
-print("Safe:", markdown_to_html(raw_html))
-
-# With unsafe=True: raw HTML passes through
-print("Unsafe:", markdown_to_html(raw_html, unsafe=True))
+print("Default:", markdown_to_html(raw_html))
+print("SAFE:   ", markdown_to_html(raw_html, options=Options.SAFE))
+print("UNSAFE: ", markdown_to_html(raw_html, options=Options.UNSAFE))
 ```
 
-When building applications that accept Markdown from untrusted sources, always leave
-`unsafe` at its default value of `False`. The cost of stripping raw HTML is negligible
-compared to the security risk of XSS vulnerabilities.
+When your application renders Markdown from sources you don't trust, leave `unsafe` at its
+default of `False`. [Security Considerations](08-security.qmd) covers what that default leaves
+out, and what `url_filter=` and the `tagfilter` extension add to it.
