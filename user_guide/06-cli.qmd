@@ -4,7 +4,9 @@ guide-section: "Core Concepts"
 tags: [CLI, Tutorial]
 ---
 
-Multimark includes a command-line tool for quick Markdown conversions without writing Python code. It reads from files or stdin and writes the rendered output to stdout, a file, or a directory of files.
+multimark comes with a command, `multimark`, for converting Markdown without writing any Python.
+It reads files or stdin, and writes the rendered output to stdout, a file, or a directory of
+files.
 
 ## Basic Usage
 
@@ -66,7 +68,7 @@ echo '**bold** and *italic*' | multimark --to xml
 ```
 
 `json` writes the same tree as JSON, on one line, in the mdast format that remark uses (see
-[JSON and mdast](14-json-ast.qmd)):
+[JSON and mdast](15-json-ast.qmd)):
 
 ```bash
 echo '**bold** and *italic*' | multimark --to json
@@ -75,6 +77,93 @@ echo '**bold** and *italic*' | multimark --to json
 ```json
 {"type":"root","children":[{"type":"paragraph","children":[{"type":"strong","children":[{"type":"text","value":"bold"}]},{"type":"text","value":" and "},{"type":"emphasis","children":[{"type":"text","value":"italic"}]}]}]}
 ```
+
+## Enabling Extensions
+
+Extensions are enabled with the `-e` / `--extension` flag, which can be repeated to enable
+more than one:
+
+```bash
+printf '| A | B |\n|---|---|\n| 1 | 2 |\n' | multimark -e table
+```
+
+```html
+<table>
+<thead>
+<tr>
+<th>A</th>
+<th>B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>2</td>
+</tr>
+</tbody>
+</table>
+```
+
+(`printf` turns each `\n` into a line break, which `echo` doesn't do in every shell.)
+
+The available extensions are the GFM extensions `autolink`, `strikethrough`, `table`,
+`tagfilter`, and `tasklist`, plus `math` for TeX math.
+
+```bash
+multimark doc.md -e table -e strikethrough -e autolink
+```
+
+## Rendering Options
+
+Several flags control how the Markdown is parsed and rendered:
+
+| Flag | Effect |
+|------|--------|
+| `--smart` | Convert straight quotes to curly, `--` to en-dash, `---` to em-dash, `...` to ellipsis |
+| `--unsafe` | Allow raw HTML and potentially dangerous URLs to pass through |
+| `--hardbreaks` | Render soft line breaks as hard breaks |
+| `--sourcepos` | Add source position attributes (html and xml only) |
+| `--footnotes` | Enable footnote syntax |
+| `--width` | Approximate wrapping column (latex, man, commonmark, plaintext; `0` disables wrapping) |
+| `--partial` | Close the Markdown left open at the end of a partial document before rendering |
+
+For plaintext, `--hardbreaks` disables width-based wrapping. Raw HTML blocks and
+their contents are always omitted, even with `--unsafe`. Lists and some GFM
+markers remain; see [Plain Text](04-output-formats.qmd#plain-text) for details.
+
+They can be combined, and used with any output format:
+
+```bash
+echo '"Hello" -- world...' | multimark --smart
+```
+
+```html
+<p>“Hello” – world…</p>
+```
+
+```bash
+echo '<div>raw</div>' | multimark --unsafe
+```
+
+```html
+<div>raw</div>
+```
+
+`--partial` is for a document that was cut off, like an LLM's reply that hit its token limit or
+was stopped partway. The markup left open at its end is closed first, so a bold phrase that was
+cut off shows as bold, rather than with its opening `**`:
+
+```bash
+echo 'The fix is to **restart the server' | multimark --partial
+```
+
+```html
+<p>The fix is to <strong>restart the server</strong></p>
+```
+
+Only render a document with `--partial` if it really was cut off, since in a finished one,
+whatever is left open is meant to show as text. The
+[Streaming LLM Output](12-streaming.qmd) guide covers what's closed.
 
 ## Writing to a File
 
@@ -165,74 +254,6 @@ typeset it. So the math shows only when the page is opened online.
 `--standalone` works only with `--to html`. Given more than one file, it makes a page of each, so
 `multimark docs/*.md -s --css /style.css -d site` writes a page for each file in `docs`.
 
-## Enabling Extensions
-
-Extensions are enabled with the `-e` / `--extension` flag. It can be repeated to
-enable multiple extensions at once.
-
-```bash
-echo '| A | B |\n|---|---|\n| 1 | 2 |' | multimark -e table
-```
-
-The available extensions are the GFM extensions `autolink`, `strikethrough`, `table`,
-`tagfilter`, and `tasklist`, plus `math` for TeX math.
-
-```bash
-multimark doc.md -e table -e strikethrough -e autolink
-```
-
-## Rendering Options
-
-Several flags control how the Markdown is parsed and rendered:
-
-| Flag | Effect |
-|------|--------|
-| `--smart` | Convert straight quotes to curly, `--` to en-dash, `---` to em-dash, `...` to ellipsis |
-| `--unsafe` | Allow raw HTML and potentially dangerous URLs to pass through |
-| `--hardbreaks` | Render soft line breaks as hard breaks |
-| `--sourcepos` | Add source position attributes (html and xml only) |
-| `--footnotes` | Enable footnote syntax |
-| `--width` | Approximate wrapping column (latex, man, commonmark, plaintext; `0` disables wrapping) |
-| `--partial` | Close the Markdown left open at the end of a partial document before rendering |
-
-For plaintext, `--hardbreaks` disables width-based wrapping. Raw HTML blocks and
-their contents are always omitted, even with `--unsafe`. Lists and some GFM
-markers remain; see [Plain Text](04-output-formats.qmd#plain-text) for details.
-
-These can be combined freely:
-
-```bash
-echo '"Hello" -- world...' | multimark --smart
-```
-
-```html
-<p>\u201cHello\u201d \u2013 world\u2026</p>
-```
-
-```bash
-echo '<div>raw</div>' | multimark --unsafe
-```
-
-```html
-<div>raw</div>
-```
-
-`--partial` is for a document that was cut off, like an LLM's reply that hit its token limit or
-was stopped partway. The markup left open at its end is closed first, so a bold phrase that was
-cut off shows as bold, rather than with its opening `**`:
-
-```bash
-echo 'The fix is to **restart the server' | multimark --partial
-```
-
-```html
-<p>The fix is to <strong>restart the server</strong></p>
-```
-
-Only render a document with `--partial` if it really was cut off, since in a finished one,
-whatever is left open is meant to show as text. The
-[Streaming LLM Output](11-streaming.qmd) guide covers what's closed.
-
 ## Extracting Code
 
 With `--extract-code`, multimark writes the code from the code blocks instead of rendering the
@@ -264,7 +285,7 @@ Given more than one file, multimark writes the code from each in turn. If no blo
 nothing is written and the exit status is 1. A block that isn't closed (the end of a reply that
 was cut off, say) is still written, with a warning on stderr that names its file and line. `-e`
 and `--footnotes` apply to the parse, and the rendering options don't apply. The
-[Extracting Code Blocks](12-extracting-code.qmd) guide covers `extract_code()`, the Python
+[Extracting Code Blocks](13-extracting-code.qmd) guide covers `extract_code()`, the Python
 function behind it.
 
 ## Reading from stdin
@@ -288,61 +309,14 @@ locale is set to. So it reads and writes the same text on Windows as it does els
 file is skipped. A file in another encoding stops the run with an error, so convert it to UTF-8
 first, as with `iconv -f latin1 -t utf-8 old.md > new.md`.
 
-## Version
+## Version and Help
 
-Check the installed version with:
+`multimark --version` prints the installed version, and `multimark --help` lists every option,
+with a line on each:
 
 ```bash
 multimark --version
-```
-
-## Full Help
-
-```bash
 multimark --help
 ```
 
-```
-Usage: multimark [OPTIONS] [FILES]...
-
-  Convert CommonMark/GFM Markdown to various output formats.
-
-  Reads Markdown from each FILE (or stdin if there are none) and writes the
-  converted output to stdout or the file specified by --output, one FILE's
-  after another. With --output-dir, it writes each FILE's output to a file of
-  its own instead. With --to json, it writes the syntax tree as JSON, in the
-  mdast format of remark. With --extract-code, it writes the code from the
-  Markdown's code blocks instead.
-
-Options:
-  -t, --to [html|latex|man|commonmark|xml|plaintext|json]
-                                  Output format.
-  -o, --output FILENAME           Output file (stdout if omitted).
-  -d, --output-dir DIRECTORY      Write each FILE's output to its own file in
-                                  this directory, as a.md to a.html (keeping
-                                  the subfolders that the FILEs are in).
-  -s, --standalone                Write a complete HTML page, titled with the
-                                  first level-1 heading (html only).
-  --css URL                       With --standalone, link the page to this
-                                  stylesheet (repeatable).
-  -e, --extension [autolink|math|strikethrough|table|tagfilter|tasklist]
-                                  Enable an extension (repeatable).
-  --smart                         Use smart punctuation.
-  --unsafe                        Allow raw HTML and dangerous URLs.
-  --hardbreaks                    Render softbreaks as hard line breaks.
-  --sourcepos                     Include source position attributes (html/xml
-                                  only).
-  --footnotes                     Enable footnote parsing.
-  --width INTEGER                 Wrap output at this column width
-                                  (latex/man/commonmark/plaintext only).
-  --partial                       Close the Markdown left open at the end of a
-                                  partial document (like an LLM's reply that
-                                  was cut off) before rendering.
-  --extract-code                  Write the code in the code blocks instead of
-                                  rendering (blank lines between blocks).
-                                  Exits with status 1 if there aren't any.
-  --lang LANG                     With --extract-code, only take the blocks in
-                                  this language (repeatable).
-  --version                       Show the version and exit.
-  --help                          Show this message and exit.
-```
+The [CLI reference](../reference/cli/index.qmd) has the same list of options.
