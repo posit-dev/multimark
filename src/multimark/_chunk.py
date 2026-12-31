@@ -131,6 +131,16 @@ def chunk_markdown(
     list[Chunk]
         The chunks, in the order they appear in the text.
 
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `max_length` isn't an `int` or `None`, if `length`
+        isn't callable, or if `extensions=` isn't a sequence of extension names (a single
+        string, say).
+    ValueError
+        If `max_length` is less than 1, or if `extensions=` names an extension that
+        multimark doesn't have.
+
     Examples
     --------
     Each heading starts a chunk, and the chunk records the headings it's under:
