@@ -4,18 +4,17 @@ guide-section: "Core Concepts"
 tags: [Extensions, HTML, Tables]
 ---
 
-This page explains the five GitHub Flavored Markdown extensions that multimark supports, plus its TeX math extension, with examples showing how each one works and how to combine them.
+GitHub Flavored Markdown (GFM) adds tables, strikethrough, autolinks, tag filtering, and task
+lists to CommonMark. multimark has all five as extensions, along with footnotes and TeX math.
 
 ## What Are GFM Extensions?
 
-GitHub Flavored Markdown (GFM) extends the CommonMark specification with five additional
-syntax features. These are the constructs that GitHub recognizes in README files, issues,
-and pull requests but that are not part of the base CommonMark spec.
+GFM is the Markdown that GitHub renders in README files, issues, and pull requests. Its five
+extensions are the syntax it recognizes beyond the CommonMark spec.
 
-Multimark supports all five GFM extensions through the `extensions` parameter, which
-accepts a sequence of extension names. It also provides a `math` extension for TeX math
-(see [TeX Math](#tex-math) below). Extensions are disabled by default so that the parser
-remains strictly CommonMark-compliant unless you opt in.
+You turn them on with the `extensions` parameter, which takes a sequence of extension names. There's
+also a `math` extension for TeX math (see [TeX Math](#tex-math) below), which isn't part of GFM.
+Extensions are off by default, so the parser follows the CommonMark spec alone unless you opt in.
 
 ```{python}
 from multimark import VALID_EXTENSIONS
@@ -23,7 +22,7 @@ from multimark import VALID_EXTENSIONS
 sorted(VALID_EXTENSIONS)
 ```
 
-Each extension is independent: you enable only the ones you need.
+Each extension is independent, so you can turn on only the ones you need.
 
 ## Tables
 
@@ -44,9 +43,10 @@ table_md = """\
 print(markdown_to_html(table_md, extensions=["table"]))
 ```
 
-Column alignment is controlled with colons in the separator row: `:---` for left,
-`:---:` for center, and `---:` for right. The renderer emits `style="text-align: ..."`
-attributes on the `<th>` and `<td>` elements.
+Column alignment is set with colons in the separator row: `:---` for left, `:---:` for center,
+and `---:` for right. The renderer writes it as an `align` attribute on the `<th>` and `<td>`
+elements, or as `style="text-align: ..."` with `Options.TABLE_PREFER_STYLE_ATTRIBUTES` (see
+[Options and Flags](05-options-and-flags.qmd)).
 
 ```{python}
 aligned = """\
@@ -58,17 +58,20 @@ aligned = """\
 print(markdown_to_html(aligned, extensions=["table"]))
 ```
 
+To get a table's cells as data rather than as HTML, see
+[Extracting Tables](16-extracting-tables.qmd).
+
 ## Strikethrough
 
-The `strikethrough` extension recognizes `~~text~~` as deleted content, rendering it
-with `<del>` tags.
+The `strikethrough` extension renders text between tildes as deleted, with `<del>` tags. GFM
+writes it with two tildes, as in `~~text~~`. cmark-gfm takes one as well (`~text~`), unless
+`Options.STRIKETHROUGH_DOUBLE_TILDE` is set.
 
 ```{python}
 print(markdown_to_html("This is ~~no longer~~ relevant.", extensions=["strikethrough"]))
 ```
 
-Strikethrough works inline alongside other formatting. You can combine it with bold,
-italic, and code spans without issue.
+Strikethrough can wrap other inline formatting, such as bold and code spans:
 
 ```{python}
 combined = "~~**bold and struck**~~ and ~~`code struck`~~"
@@ -77,12 +80,12 @@ print(markdown_to_html(combined, extensions=["strikethrough"]))
 
 ## Autolinks
 
-The `autolink` extension automatically converts bare URLs and email addresses into
-clickable links without requiring explicit Markdown link syntax.
+The `autolink` extension turns bare URLs and email addresses into links, without the Markdown
+link syntax:
 
 ```{python}
 text = """\
-Visit https://github.com for more info.
+Visit https://github.com or www.example.com for more info.
 
 Send feedback to user@example.com.
 """
@@ -90,8 +93,9 @@ Send feedback to user@example.com.
 print(markdown_to_html(text, extensions=["autolink"]))
 ```
 
-This is the same behavior you see on GitHub: any URL starting with `http://` or
-`https://` becomes a link, and email addresses get `mailto:` links.
+This is what GitHub does: a URL that starts with `http://`, `https://`, or `www.` becomes a link
+(a `www.` one to `http://`), and an email address gets a `mailto:` link. Punctuation at the end of
+a URL, like the period at the end of a sentence, is left out of the link.
 
 ## Tag Filtering
 
@@ -104,14 +108,13 @@ html_input = "Before <script>alert('xss')</script> after"
 print(markdown_to_html(html_input, unsafe=True, extensions=["tagfilter"]))
 ```
 
-The tags are not removed entirely. Instead, the opening `<` is replaced with `&lt;`,
-rendering them inert while preserving the text content for visibility. This matches
-GitHub's behavior for user-generated content.
+The tags aren't removed. Instead, the opening `<` is replaced with `&lt;`, so the browser shows
+the tag as text rather than running it. This is what GitHub does with user-generated content.
+[Security Considerations](08-security.qmd#tag-filtering-as-a-middle-ground) has more on when to use it.
 
 ## Task Lists
 
-The `tasklist` extension renders list items that begin with `[ ]` or `[x]` as checkbox
-items with a special CSS class.
+The `tasklist` extension renders list items that begin with `[ ]` or `[x]` as checkboxes:
 
 ```{python}
 tasks = """\
@@ -123,8 +126,39 @@ tasks = """\
 print(markdown_to_html(tasks, extensions=["tasklist"]))
 ```
 
-The checkboxes are rendered as `<input>` elements with `type="checkbox"` and a
-`disabled` attribute (since they are static content, not interactive form elements).
+Each checkbox is an `<input type="checkbox">` element, `checked` for `[x]`, and `disabled`, since
+it's static content rather than a form control.
+
+## Footnotes
+
+GitHub renders footnotes too, which cmark-gfm turns on with an option rather than an extension:
+`footnotes=True`. A reference is a label in square brackets after a caret, like `[^1]` or
+`[^note]`. Its definition is the same label and a colon at the start of a line, followed by the
+note:
+
+```{python}
+notes = """\
+A claim that needs a source.[^source] Another one.[^1]
+
+[^1]: The second note, though its label is 1.
+[^source]: The first note.
+"""
+
+print(markdown_to_html(notes, footnotes=True))
+```
+
+Footnotes are numbered in the order of their first reference, whatever their labels. The notes
+are gathered into a `<section class="footnotes">` at the end, each with a link back to its
+reference, and a note that nothing refers to is left out. A note can be longer than a line: the
+lines after its first that are indented by four spaces are part of it, paragraphs and all.
+
+The other formats handle footnotes in their own ways:
+
+- The plain-text renderer writes the references as `[^1]`, `[^2]`, and so on, and puts the notes
+  at the end.
+- The CommonMark renderer keeps the labels as they were written.
+- The LaTeX and man renderers leave the references out, and write the notes as ordinary
+  paragraphs at the end of the document.
 
 ## TeX Math
 
@@ -220,8 +254,7 @@ can't hold HTML, so its math is written as TeX. `Parser.render_html()` and
 
 ## Combining Extensions
 
-Extensions compose freely. Enable as many as you need by passing multiple names in the
-`extensions` list.
+To turn on several extensions, pass all of their names in the `extensions` list:
 
 ```{python}
 doc = """\
@@ -243,13 +276,13 @@ Contact: releases@example.com
 print(markdown_to_html(doc, extensions=["table", "strikethrough", "tasklist", "autolink"]))
 ```
 
-The order of extension names in the list does not matter. The parser enables all
-requested extensions before processing the input.
+The order of the names doesn't matter, since the parser turns on all of the extensions before
+it reads the input.
 
 ## Extensions with Other Renderers
 
-Extensions work with all six output formats, not just HTML. Here is the same table
-rendered as LaTeX.
+Extensions work with all six output formats, not just HTML. Here's the same table rendered as
+LaTeX:
 
 ```{python}
 from multimark import markdown_to_latex
@@ -257,5 +290,11 @@ from multimark import markdown_to_latex
 print(markdown_to_latex(table_md, extensions=["table"]))
 ```
 
-The LaTeX renderer maps table structure to `tabular` environments. Each renderer
-translates extension syntax into its native equivalent where possible.
+The LaTeX renderer writes a table as a `tabular` environment. Each renderer writes the
+extensions' syntax in the form that its format has for it, where there is one.
+
+Extensions change the parsed document too, not just the output. A table is made of `table`,
+`table_header`, `table_row`, and `table_cell` nodes, and a task-list item is a `tasklist` node
+([Parsing and AST](07-parsing-and-ast.qmd) shows how to work with them). They're in the
+[JSON tree](15-json-ast.qmd) as well, and [Extracting Tables](16-extracting-tables.qmd) reads a
+table's cells as data.
