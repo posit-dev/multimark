@@ -2,19 +2,25 @@
 title: "Markdown in LLM Apps"
 guide-section: "LLM Apps"
 tags: [Overview, Streaming, Security]
+include-in-header:
+  - text: |
+      <link rel="stylesheet" href="../assets/diagrams/diagrams.css">
+      <script src="../assets/diagrams/diagrams.js" defer></script>
 ---
 
 An LLM application handles Markdown at both ends. The documents it gives a model to answer
 questions from are often written in it, and the model's replies nearly always are:
 
-```{mermaid}
-flowchart TD
-    docs["Documents"] --> prep["chunk_markdown()<br/>markdown_to_plaintext()<br/>markdown_to_commonmark()"]
-    prep -- prompt --> model(["Model"])
-    model -- reply --> show["partial=True<br/>url_filter="]
-    model -- reply --> take["extract_code()<br/>extract_tables()<br/>markdown_to_json()"]
-    show --> shown["Shown in the app"]
-    take --> used["Used by the app's code"]
+```{python}
+#| echo: false
+from _diagrams import llm_flow
+
+llm_flow(
+    alt="Documents go through chunk_markdown(), markdown_to_plaintext(), and "
+    "markdown_to_commonmark() into the prompt for the model. The model's reply is shown in the "
+    "app, with partial=True and url_filter=, and used by the app's code, with extract_code(), "
+    "extract_tables(), and markdown_to_json()."
+)
 ```
 
 This page goes through the jobs that come up along the way, and what multimark has for each. Most
