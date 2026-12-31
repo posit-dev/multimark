@@ -16,10 +16,15 @@ MathRenderer = Callable[[str, bool], str]
 # Decides the URL of a link or image (`None` drops it): `url_filter(url, image)`.
 UrlFilter = Callable[[str, bool], Optional[str]]
 
-# Valid extension names: the GFM extensions plus multimark's TeX math extension.
 VALID_EXTENSIONS = frozenset(
     ["table", "strikethrough", "autolink", "tagfilter", "tasklist", "math"]
 )
+"""The names of the extensions that `extensions=` can enable.
+
+They're the five GFM extensions (`"table"`, `"strikethrough"`, `"autolink"`,
+`"tagfilter"`, and `"tasklist"`) and multimark's TeX math extension (`"math"`). Any other
+name given to `extensions=` raises a `ValueError`.
+"""
 
 # Cache resolved extension pointers to avoid repeated C lookups.
 _EXT_CACHE: dict[str, object] = {}
@@ -35,6 +40,12 @@ def _get_extension(name: str):
             raise ValueError(f"Unknown extension: {name!r}")
         _EXT_CACHE[name] = ext
         return ext
+
+
+def _check_text(text: str) -> None:
+    """Raise if the text to render isn't a `str`."""
+    if not isinstance(text, str):
+        raise TypeError(f"Expected str, got {type(text).__name__}")
 
 
 def _check_extensions(extensions: Sequence[str] | None) -> list[str]:
@@ -349,8 +360,8 @@ def markdown_to_html(
         document will. Render the finished document without it. By default, this is
         `False`.
 
-    Keyword Arguments vs. Options Flags
-    ------------------------------------
+    Keyword Arguments and Options Flags
+    -----------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
     shortcuts for the most common `Options` flags. Using `smart=True` is equivalent to
     passing `options=Options.SMART`. When both are provided, they are merged:
@@ -365,6 +376,16 @@ def markdown_to_html(
     -------
     str
         The rendered HTML string. Block-level elements end with a trailing newline.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `extensions=` isn't a sequence of extension names (a
+        single string, say), or if `math_renderer` or `url_filter` returns something other
+        than a `str` (or `None`, for `url_filter`).
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have, or if
+        `math_renderer=` is given without the `"math"` extension.
 
     Examples
     --------
@@ -429,6 +450,7 @@ def markdown_to_html(
     )
     ```
     """
+    _check_text(text)
     extensions = _check_extensions(extensions)
     _check_math_renderer(math_renderer, extensions)
     if partial:
@@ -493,7 +515,9 @@ def markdown_to_xml(
         The Markdown string to parse and render. Must be a Python `str`.
 
     hardbreaks : bool
-        Render soft line breaks as hard breaks in the AST. By default, this is `False`.
+        Has no effect on the XML, which has a `<softbreak />` for each soft line break
+        either way. It's accepted so that the same arguments work with every renderer. By
+        default, this is `False`.
 
     smart : bool
         Convert straight quotes to curly quotes, `--` to en-dashes, `---` to em-dashes,
@@ -508,7 +532,9 @@ def markdown_to_xml(
         positions in the original Markdown source. By default, this is `False`.
 
     unsafe : bool
-        Allow raw HTML to pass through. By default, this is `False`.
+        Has no effect on the XML, which keeps raw HTML (as `html_block` and `html_inline`
+        elements) and every URL as it's written, `javascript:` URLs among them. By
+        default, this is `False`.
 
     footnotes : bool
         Enable footnote syntax parsing. By default, this is `False`.
@@ -535,8 +561,8 @@ def markdown_to_xml(
         document will. Render the finished document without it. By default, this is
         `False`.
 
-    Keyword Arguments vs. Options Flags
-    ------------------------------------
+    Keyword Arguments and Options Flags
+    -----------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
     shortcuts for the most common `Options` flags. When both styles are provided, they
     are merged via OR. See `markdown_to_html()` for a detailed explanation.
@@ -545,6 +571,15 @@ def markdown_to_xml(
     -------
     str
         The rendered XML string, including the XML declaration and DOCTYPE.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `extensions=` isn't a sequence of extension names (a
+        single string, say), or if `url_filter` returns something other than a `str` or
+        `None`.
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
 
     Examples
     --------
@@ -562,6 +597,7 @@ def markdown_to_xml(
     markdown_to_xml("# Title\\n\\nBody text\\n", sourcepos=True)
     ```
     """
+    _check_text(text)
     extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
@@ -641,8 +677,9 @@ def markdown_to_latex(
         text nodes as it parses. By default, this is `False`.
 
     unsafe : bool
-        Allow raw HTML to pass through. Since LaTeX is the target format, raw HTML is
-        typically irrelevant. By default, this is `False`.
+        Has no effect on the LaTeX, which always leaves raw HTML out, and writes every
+        URL as it's written, `javascript:` URLs among them. It's accepted so that the
+        same arguments work with every renderer. By default, this is `False`.
 
     footnotes : bool
         Enable footnote syntax parsing. By default, this is `False`.
@@ -674,8 +711,8 @@ def markdown_to_latex(
         document will. Render the finished document without it. By default, this is
         `False`.
 
-    Keyword Arguments vs. Options Flags
-    ------------------------------------
+    Keyword Arguments and Options Flags
+    -----------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
     shortcuts for the most common `Options` flags. When both styles are provided, they
     are merged via OR. See `markdown_to_html()` for a detailed explanation.
@@ -684,6 +721,15 @@ def markdown_to_latex(
     -------
     str
         The rendered LaTeX string.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `extensions=` isn't a sequence of extension names (a
+        single string, say), or if `url_filter` returns something other than a `str` or
+        `None`.
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
 
     Examples
     --------
@@ -714,6 +760,7 @@ def markdown_to_latex(
     markdown_to_latex('"Hello," she said --- "goodbye."', smart=True)
     ```
     """
+    _check_text(text)
     extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
@@ -781,7 +828,7 @@ def markdown_to_man(
         The Markdown string to parse and render. Must be a Python `str`.
 
     hardbreaks : bool
-        Render soft line breaks as hard breaks (`.br`). By default, this is `False`.
+        Render soft line breaks as line breaks. By default, this is `False`.
 
     smart : bool
         Convert straight quotes to curly quotes, `--` to en-dashes, `---` to em-dashes,
@@ -792,8 +839,9 @@ def markdown_to_man(
         text nodes as it parses. By default, this is `False`.
 
     unsafe : bool
-        Allow raw HTML to pass through. Since groff is the target format, raw HTML is
-        typically irrelevant. By default, this is `False`.
+        Has no effect on the man page, which always leaves raw HTML out, and writes
+        every URL as it's written, `javascript:` URLs among them. It's accepted so that
+        the same arguments work with every renderer. By default, this is `False`.
 
     footnotes : bool
         Enable footnote syntax parsing. By default, this is `False`.
@@ -824,8 +872,8 @@ def markdown_to_man(
         document will. Render the finished document without it. By default, this is
         `False`.
 
-    Keyword Arguments vs. Options Flags
-    ------------------------------------
+    Keyword Arguments and Options Flags
+    -----------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
     shortcuts for the most common `Options` flags. When both styles are provided, they
     are merged via OR. See `markdown_to_html()` for a detailed explanation.
@@ -834,6 +882,15 @@ def markdown_to_man(
     -------
     str
         The rendered groff man page string.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `extensions=` isn't a sequence of extension names (a
+        single string, say), or if `url_filter` returns something other than a `str` or
+        `None`.
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
 
     Examples
     --------
@@ -858,6 +915,7 @@ def markdown_to_man(
     print(markdown_to_man(long_paragraph, width=72))
     ```
     """
+    _check_text(text)
     extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
@@ -926,8 +984,8 @@ def markdown_to_commonmark(
         The Markdown string to parse and normalize. Must be a Python `str`.
 
     hardbreaks : bool
-        Render soft line breaks as hard breaks (backslash-newline). By default, this is
-        `False`.
+        Render soft line breaks as hard breaks (two spaces at the end of the line). By
+        default, this is `False`.
 
     smart : bool
         Convert straight quotes to curly quotes, `--` to en-dashes, `---` to em-dashes,
@@ -938,8 +996,10 @@ def markdown_to_commonmark(
         text nodes as it parses. By default, this is `False`.
 
     unsafe : bool
-        Allow raw HTML to pass through. By default, this is `False`, which replaces raw
-        HTML with a comment placeholder.
+        Has no effect on the CommonMark, which keeps raw HTML and every URL as they're
+        written, `javascript:` URLs among them, so the output is no safer than the input.
+        It's accepted so that the same arguments work with every renderer. By default,
+        this is `False`.
 
     footnotes : bool
         Enable footnote syntax parsing. By default, this is `False`.
@@ -971,8 +1031,8 @@ def markdown_to_commonmark(
         document will. Render the finished document without it. By default, this is
         `False`.
 
-    Keyword Arguments vs. Options Flags
-    ------------------------------------
+    Keyword Arguments and Options Flags
+    -----------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
     shortcuts for the most common `Options` flags. When both styles are provided, they
     are merged via OR. See `markdown_to_html()` for a detailed explanation.
@@ -981,6 +1041,15 @@ def markdown_to_commonmark(
     -------
     str
         The normalized CommonMark string.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `extensions=` isn't a sequence of extension names (a
+        single string, say), or if `url_filter` returns something other than a `str` or
+        `None`.
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
 
     Examples
     --------
@@ -1009,6 +1078,7 @@ def markdown_to_commonmark(
     print(markdown_to_commonmark(long_document, width=80))
     ```
     """
+    _check_text(text)
     extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
@@ -1126,8 +1196,8 @@ def markdown_to_plaintext(
         document will. Render the finished document without it. By default, this is
         `False`.
 
-    Keyword Arguments vs. Options Flags
-    ------------------------------------
+    Keyword Arguments and Options Flags
+    -----------------------------------
     The boolean keyword arguments (`smart`, `unsafe`, `hardbreaks`, etc.) are convenience
     shortcuts for the most common `Options` flags. When both styles are provided, they
     are merged via OR. See `markdown_to_html()` for a detailed explanation.
@@ -1137,6 +1207,15 @@ def markdown_to_plaintext(
     str
         The rendered text, including a trailing newline. Empty input returns
         `"\\n"`. Output whitespace is not stripped.
+
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, if `extensions=` isn't a sequence of extension names (a
+        single string, say), or if `url_filter` returns something other than a `str` or
+        `None`.
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
 
     Examples
     --------
@@ -1154,6 +1233,7 @@ def markdown_to_plaintext(
     markdown_to_plaintext("A paragraph with **bold** text. " * 5, width=72)
     ```
     """
+    _check_text(text)
     extensions = _check_extensions(extensions)
     if partial:
         text = _heal_partial(text, extensions, footnotes, options)
