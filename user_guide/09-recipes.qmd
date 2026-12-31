@@ -1,0 +1,234 @@
+---
+title: "Practical Recipes"
+guide-section: "Advanced Usage"
+tags: [Tutorial, Extensions, HTML, LaTeX]
+---
+
+These recipes cover common jobs: rendering files, writing standalone pages, LaTeX papers, man
+pages, folders of files, and templates.
+
+## Rendering Files from Disk
+
+Most Markdown lives in files. Read the file, render it, and use the output:
+
+```{python}
+#| eval: false
+from pathlib import Path
+from multimark import markdown_to_html
+
+content = Path("README.md").read_text(encoding="utf-8")
+html = markdown_to_html(content, extensions=["table", "autolink"])
+```
+
+Give `encoding="utf-8"` when reading files, since the default depends on the system's locale.
+The renderers take a `str`, not bytes.
+
+## Building a Simple Markdown-to-HTML Converter
+
+A file converter needs just a few lines. This one reads a Markdown file, wraps the rendered
+HTML in a minimal page, and writes the result:
+
+```{python}
+#| eval: false
+from html import escape
+from pathlib import Path
+from multimark import markdown_to_html
+
+def convert_file(src: Path, dst: Path) -> None:
+    """Convert a Markdown file to a standalone HTML file."""
+    md = src.read_text(encoding="utf-8")
+    body = markdown_to_html(md, smart=True, extensions=["table", "autolink"])
+
+    html = f"""\
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>{escape(src.stem)}</title></head>
+<body>
+{body}
+</body>
+</html>"""
+
+    dst.write_text(html, encoding="utf-8")
+```
+
+The file name goes through `html.escape()`, since it could hold a `<` or an `&`. On the command
+line, `multimark -s` writes the same kind of page, titled with the document's first heading (see
+[Full HTML Pages](06-cli.qmd#full-html-pages)).
+
+## Generating LaTeX for Academic Papers
+
+You can write a paper in Markdown and convert it to LaTeX to typeset it. `width=` keeps the LaTeX
+source readable:
+
+```{python}
+from multimark import markdown_to_latex
+
+paper = """\
+# Introduction
+
+Markdown is easy to write, and LaTeX typesets it well. This paper is written in
+the first and set in the second, with "smart" quotes -- and dashes.
+
+# Method
+
+- Write each section in Markdown.
+- Convert it with `markdown_to_latex()`.
+- Put the result in a LaTeX document.
+"""
+
+body = markdown_to_latex(paper, smart=True, width=72)
+print(body)
+```
+
+Level-1 headings become `\section`, level-2 headings `\subsection`, and so on. The output goes
+between `\begin{document}` and `\end{document}`, with the packages that it uses loaded in the
+preamble (see [LaTeX](04-output-formats.qmd#latex)):
+
+```{python}
+#| eval: false
+from pathlib import Path
+
+document = "\n".join([
+    r"\documentclass{article}",
+    r"\usepackage{hyperref}",
+    r"\usepackage{graphicx}",
+    r"\usepackage[normalem]{ulem}",
+    r"\begin{document}",
+    body,
+    r"\end{document}",
+])
+
+Path("paper.tex").write_text(document, encoding="utf-8")
+```
+
+Then `pdflatex paper.tex` makes `paper.pdf`.
+
+## Creating Man Pages for CLI Tools
+
+If you maintain command-line tools, you can write their documentation in Markdown and convert
+it to man pages. A man page's sections are `.SH` sections, which the renderer writes for level-1
+headings, so use those for NAME, SYNOPSIS, and the rest:
+
+```{python}
+from multimark import markdown_to_man
+
+manpage = """\
+# NAME
+
+mytools - a collection of useful utilities
+
+# SYNOPSIS
+
+**mytools** *command* [*options*]
+
+# DESCRIPTION
+
+mytools provides several commands for everyday development tasks.
+Use **mytools help** to see a list of available commands.
+
+# OPTIONS
+
+- **--verbose**, **-v**: Enable verbose output
+- **--quiet**, **-q**: Suppress all output except errors
+"""
+
+print(markdown_to_man(manpage, width=72))
+```
+
+A man page starts with a `.TH` line, which the renderer doesn't write. It gives the page's name,
+its section (1 for commands), a date, and where the page comes from, such as the package and its
+version. Put one before the output and save it as `mytools.1`:
+
+```{python}
+#| eval: false
+from pathlib import Path
+
+title = '.TH MYTOOLS 1 2026-12-31 "mytools 1.0"\n'
+Path("mytools.1").write_text(title + markdown_to_man(manpage, width=72), encoding="utf-8")
+```
+
+`man ./mytools.1` shows the page, ready to install with your package.
+
+## Batch Processing
+
+Rendering a document of a few kilobytes takes a fraction of a millisecond (see
+[Performance](10-performance.qmd)), so a loop over the files is usually all you need, and most
+of the time goes to reading and writing them:
+
+```{python}
+#| eval: false
+from pathlib import Path
+from multimark import markdown_to_html
+
+source_dir = Path("docs/")
+output_dir = Path("site/")
+output_dir.mkdir(exist_ok=True)
+
+extensions = ["table", "strikethrough", "autolink", "tasklist"]
+
+for md_file in sorted(source_dir.glob("**/*.md")):
+    html = markdown_to_html(
+        md_file.read_text(encoding="utf-8"),
+        smart=True,
+        extensions=extensions,
+    )
+    out_path = output_dir / md_file.relative_to(source_dir).with_suffix(".html")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(html, encoding="utf-8")
+```
+
+To render the files in one call instead, across threads, read them into a list for
+`markdown_to_html_batch()` (see [Rendering Many Documents](10-performance.qmd#rendering-many-documents)).
+On the command line, `multimark docs/**/*.md -d site` does the same as the loop (see
+[Converting Many Files](06-cli.qmd#converting-many-files)).
+
+## Combining with Jinja2 Templates
+
+For documentation systems or email generators, combine multimark with a template engine to
+make complete HTML pages with the same layout:
+
+```{python}
+#| eval: false
+from jinja2 import Template
+from multimark import markdown_to_html
+
+template = Template("""\
+<!DOCTYPE html>
+<html>
+<head><title>{{ title }}</title></head>
+<body>
+<nav>{{ nav }}</nav>
+<main>{{ content }}</main>
+</body>
+</html>
+""")
+
+content_md = "# Hello\n\nWelcome to the site.\n"
+
+page = template.render(
+    title="Home",
+    nav="<a href='/'>Home</a>",
+    content=markdown_to_html(content_md, smart=True),
+)
+```
+
+The Markdown holds the content, and the template the layout, navigation, and styling.
+
+A `Template` made on its own doesn't escape what goes into it, so the HTML goes in as it is. With
+`autoescape=True`, as most web frameworks set Jinja2 up, the HTML would be escaped like any other
+text and show as tags. So mark it as HTML with `Markup()` (or with `{{ content|safe }}` in the
+template):
+
+```{python}
+#| eval: false
+from jinja2 import Environment
+from markupsafe import Markup
+
+env = Environment(autoescape=True)
+template = env.from_string("<main>{{ content }}</main>")
+
+page = template.render(content=Markup(markdown_to_html(content_md, smart=True)))
+```
+
+`Markup()` tells Jinja2 that the HTML is safe, so only use it on HTML that multimark rendered with
+`unsafe=False`, or from Markdown you trust (see [Security Considerations](08-security.qmd)).
