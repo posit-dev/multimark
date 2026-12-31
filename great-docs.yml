@@ -140,6 +140,7 @@ nav_icons:
     Getting Started: rocket
     Core Concepts: puzzle
     Advanced Usage: graduation-cap
+    LLM Apps: sparkles
     Introduction: info
     Installation: download
     Quick Start: play
@@ -176,6 +177,7 @@ tags:
     Security: shield
     Performance: zap
     Streaming: activity
+    CLI: terminal
 
 # CLI Documentation
 # -----------------
