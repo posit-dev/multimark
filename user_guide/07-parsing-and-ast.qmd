@@ -2,6 +2,10 @@
 title: "Parsing and AST"
 guide-section: "Core Concepts"
 tags: [Tutorial]
+include-in-header:
+  - text: |
+      <link rel="stylesheet" href="../assets/diagrams/diagrams.css">
+      <script src="../assets/diagrams/diagrams.js" defer></script>
 ---
 
 The renderers parse Markdown into a tree and then write the tree out. With `parse()`, you get the
@@ -31,15 +35,11 @@ The blocks hold the inline content. A heading or paragraph holds its text, and t
 is a `strong` node with a text node inside it. Here's the whole tree, with each node numbered in
 the order that `walk()` comes to it:
 
-```{mermaid}
-flowchart TD
-    doc["1 · document"] --> heading["2 · heading (level 1)"]
-    doc --> paragraph["4 · paragraph"]
-    heading --> hello["3 · text: 'Hello'"]
-    paragraph --> text1["5 · text: 'A paragraph with '"]
-    paragraph --> strong["6 · strong"]
-    paragraph --> text3["8 · text: ' text.'"]
-    strong --> text2["7 · text: 'bold'"]
+```{python}
+#| echo: false
+from _diagrams import tree
+
+tree(doc)
 ```
 
 ## Walking the Tree
