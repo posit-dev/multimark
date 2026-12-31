@@ -1,4 +1,5 @@
 import dataclasses
+import inspect
 import re
 import sys
 from pathlib import Path
@@ -457,6 +458,41 @@ def test_to_gt_arguments():
         ("font-weight: bold;", "Pro"),
         ("font-style: italic;", "Team"),
     ]
+
+
+def test_to_gt_hierarchical_stub():
+    gt = pytest.importorskip("great_tables")
+    if "columns" not in inspect.signature(gt.loc.stub).parameters:
+        pytest.skip("a great_tables without hierarchical stubs")
+    text = (
+        "| g | r | n |\n|---|---|---|\n"
+        "| **A** | x | 1 |\n"
+        "| **A** | *y* | **2** |\n"
+        "| **All** |  | 3 |\n"
+    )
+    html = _gt_html(_table(text), rowname_col=["g", "r"])
+    assert _styled(html, "th") == [
+        ("font-weight: bold;", "A"),
+        ("", "x"),
+        ("font-style: italic;", "y"),
+        ("font-weight: bold;", "All"),
+        ("", ""),
+    ]
+    assert _styled(html) == [("", "1"), ("font-weight: bold;", "2"), ("", "3")]
+    # (and a list of one column is a stub like any other)
+    html = _gt_html(_table(text), rowname_col=["r"])
+    assert _styled(html, "th") == [("", "x"), ("font-style: italic;", "y"), ("", "")]
+
+
+@pytest.mark.parametrize("library", ["polars", "pandas"])
+def test_to_gt_leaves_empty_stub_cells_empty(library, monkeypatch):
+    pytest.importorskip(library)
+    if library == "pandas":
+        monkeypatch.setattr(Table, "to_polars", _no_library)
+    text = "| a | b | c |\n|---|---|---|\n| x | 1 |  |\n|  | 2 | y |\n"
+    html = _gt_html(_table(text), rowname_col="a")
+    assert _styled(html, "th") == [("", "x"), ("", "")]
+    assert _styled(html) == [("", "1"), ("", ""), ("", "2"), ("", "y")]
 
 
 def test_to_gt_with_pandas(monkeypatch):
