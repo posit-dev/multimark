@@ -123,6 +123,14 @@ def heal(text: str, *, extensions: Sequence[str] = (), footnotes: bool = False) 
     str
         The text with its unfinished end closed.
 
+    Raises
+    ------
+    TypeError
+        If `text` isn't a `str`, or if `extensions=` isn't a sequence of extension names (a
+        single string, say).
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
+
     Examples
     --------
     Close the emphasis and inline code that a partial reply leaves open:
