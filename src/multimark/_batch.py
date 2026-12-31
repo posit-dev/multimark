@@ -3,7 +3,13 @@ from __future__ import annotations
 from typing import List, Optional, Sequence
 
 from multimark._binding import ffi, lib
-from multimark._cmark import _build_options, _check_extensions, _get_extension, _heal_partial
+from multimark._cmark import (
+    _build_options,
+    _check_extensions,
+    _check_text,
+    _get_extension,
+    _heal_partial,
+)
 
 
 def _render_html_chunk(encoded: Sequence[bytes], opts: int, exts) -> List[str]:
@@ -53,34 +59,105 @@ def markdown_to_html_batch(
 ) -> List[str]:
     """Render many Markdown documents to HTML in one call.
 
-    Equivalent to `[markdown_to_html(t, ...) for t in texts]` but faster: the
-    parse/render/free loop happens in C, cutting per-document Python overhead,
-    and the GIL is released for the whole batch. Set `workers` above 1 to fan
-    the batch across threads for real multi-core parallelism (the C work runs
-    with the GIL released, so threads scale).
+    The result is the same as `[markdown_to_html(text, ...) for text in texts]`, but it
+    takes less time. Each document is parsed, rendered, and freed in C, without a return
+    to Python between one document and the next, and the GIL is released for the whole
+    batch. With `workers=`, the batch is split across threads, which run on as many cores
+    at once, since the C code doesn't hold the GIL.
+
+    It takes the same options as `markdown_to_html()`, except for `math_renderer=` and
+    `url_filter=`, which call back into Python.
 
     Parameters
     ----------
-    texts
-        The Markdown documents to render. Each must be a `str`.
-    workers
-        Number of worker threads. `None` or `1` renders the whole batch in a
-        single C call on the current thread. A value `> 1` splits the batch
-        into that many chunks rendered concurrently.
-    partial
-        Whether the texts are partial documents that are still arriving, such
-        as LLM replies as they stream in. When `True`, each one is healed before
-        rendering, as with :func:`markdown_to_html` (the healing is done in
-        Python, on the calling thread, before the batch is rendered).
-    extensions, options, smart, unsafe, ...
-        Same parsing/rendering options as :func:`markdown_to_html`
-        (`math_renderer=` and `url_filter=` aren't taken here).
+    texts : Sequence[str]
+        The Markdown documents to render. Each must be a Python `str`.
+
+    hardbreaks : bool
+        Render soft line breaks (single newlines within a paragraph) as `<br />` tags. By
+        default, this is `False`.
+
+    smart : bool
+        Convert straight quotes to curly quotes, `--` to en-dashes, `---` to em-dashes,
+        and `...` to ellipses. By default, this is `False`.
+
+    normalize : bool
+        Has no effect, and is kept for compatibility: cmark-gfm always merges adjacent
+        text nodes as it parses. By default, this is `False`.
+
+    sourcepos : bool
+        Include `data-sourcepos` attributes on block-level HTML elements, with their
+        line/column positions in the Markdown. By default, this is `False`.
+
+    unsafe : bool
+        Allow raw HTML and dangerous URLs (like `javascript:`) through to the output. By
+        default, this is `False`, which replaces raw HTML with `<!-- raw HTML omitted -->`
+        and blanks the dangerous URLs.
+
+    footnotes : bool
+        Enable footnote syntax parsing. By default, this is `False`.
+
+    extensions : Sequence[str]
+        A sequence of extension names to enable. Valid names are `"table"`,
+        `"strikethrough"`, `"autolink"`, `"tagfilter"`, `"tasklist"`, and `"math"`.
+
+    options : int
+        An integer bitmask of `Options` flags (e.g., `Options.SMART | Options.UNSAFE`).
+        Merged via OR with any boolean keyword arguments set to `True`. Defaults to `0`.
+
+    partial : bool
+        Whether the texts are partial documents that are still arriving, such as LLM
+        replies as they stream in. When `True`, each one is healed before it's rendered
+        (see `heal()`). The healing is done in Python, one text after another on the
+        calling thread, before the batch is rendered. By default, this is `False`.
+
+    workers : int | None
+        The number of threads to render the batch on. A number above `1` splits the batch
+        into up to that many parts of about the same size, which are rendered at the same
+        time. By default, this is `None`, which (like `1`) renders the whole batch on the
+        calling thread, in one call into C.
 
     Returns
     -------
     list[str]
-        Rendered HTML, in the same order as `texts`.
+        The HTML of each document, in the same order as `texts`.
+
+    Raises
+    ------
+    TypeError
+        If a text isn't a `str`, or if `extensions=` isn't a sequence of extension names (a
+        single string, say).
+    ValueError
+        If `extensions=` names an extension that multimark doesn't have.
+
+    Examples
+    --------
+    Render a list of documents:
+
+    ```{python}
+    from multimark import markdown_to_html_batch
+
+    markdown_to_html_batch(["# One", "Two *and* three", "- Four\\n- Five"])
+    ```
+
+    Render a larger batch on four threads, which gives the same HTML, in the same order:
+
+    ```{python}
+    notes = [f"## Note {n}\\n\\nThis is note **{n}**." for n in range(1000)]
+
+    html = markdown_to_html_batch(notes, workers=4)
+    html[:2]
+    ```
+
+    Render replies that are still streaming in, healing each one first:
+
+    ```{python}
+    markdown_to_html_batch(["Still **arriv", "Run `pip ins"], partial=True)
+    ```
     """
+    texts = list(texts)
+    for text in texts:
+        _check_text(text)
     extensions = _check_extensions(extensions)
     if partial:
         texts = [_heal_partial(t, extensions, footnotes, options) for t in texts]
