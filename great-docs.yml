@@ -65,6 +65,7 @@ reference:
     desc: Convert Markdown to various output formats
     contents:
       - markdown_to_html
+      - markdown_to_html_batch
       - markdown_to_latex
       - markdown_to_man
       - markdown_to_commonmark
@@ -80,12 +81,64 @@ reference:
   - title: Parsing
     desc: Streaming parser, AST nodes, and tree traversal
     contents:
-      - Parser
+      - name: Parser
+        members:
+          - feed
+          - finish
+          - render_html
+          - render_xml
+          - render_latex
+          - render_man
+          - render_commonmark
+          - render_plaintext
+          - close
       - parse
-      - Node
-      - NodeType
-      - ListType
-      - DelimType
+      - name: Node
+        members:
+          - new
+          - type
+          - type_string
+          - parent
+          - first_child
+          - last_child
+          - next
+          - previous
+          - children
+          - literal
+          - url
+          - title
+          - heading_level
+          - list_type
+          - list_delim
+          - list_start
+          - list_tight
+          - fence_info
+          - math_display
+          - tex
+          - start_line
+          - start_column
+          - end_line
+          - end_column
+          - walk
+          - unlink
+          - insert_before
+          - insert_after
+          - append_child
+          - prepend_child
+          - replace
+          - render_html
+          - render_xml
+          - render_latex
+          - render_man
+          - render_commonmark
+          - render_plaintext
+          - to_dict
+      - name: NodeType
+        members: false
+      - name: ListType
+        members: false
+      - name: DelimType
+        members: false
 
   - title: JSON
     desc: The syntax tree as JSON, in the mdast format of remark
@@ -118,9 +171,10 @@ reference:
       - Table
 
   - title: Utility
-    desc: Package information
+    desc: The cmark-gfm version, and the names of the extensions
     contents:
       - cmark_version
+      - VALID_EXTENSIONS
 
 # Jupyter Kernel
 # --------------
